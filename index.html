@@ -29,7 +29,7 @@ h2{font-size:22px;margin:4px 0 12px}h3{font-size:17px;margin:18px 0 8px}
 .grow{flex:1}
 .mut{color:var(--mut);font-size:14px}
 .pill{display:inline-block;border-radius:20px;padding:1px 10px;font-size:13px;font-weight:600;color:#fff;white-space:nowrap}
-.s-open{background:var(--red)}.s-work{background:var(--amb)}.s-wait{background:var(--blue)}.s-closed{background:var(--grn)}
+.s-open{background:var(--red)}.s-work,.s-prep{background:var(--amb)}.s-wait{background:var(--blue)}.s-closed{background:var(--grn)}
 .stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:12px}
 .stat div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .stat b{display:block;font-size:28px;line-height:1.1}
@@ -108,25 +108,31 @@ const del=(s,k)=>P(tx(s,'readwrite').delete(k));
 const mediaOf=fid=>P(tx('media').index('fault').getAll(fid));
 
 /* ---------- constants ---------- */
-const STATUS={open:'פתוחה',work:'בטיפול',wait:'ממתינה לחלק',closed:'סגורה'};
+const STATUS={open:'פתוחה',closed:'סגורה'};
+const SUB={work:'בטיפול',wait:'ממתינה לחלק',prep:'בהכנה'};
+const stLabel=f=>f.status==='closed'?'סגורה':(SUB[f.sub]?'פתוחה · '+SUB[f.sub]:'פתוחה');
 const ACTIONS=['הוחלף','תוקן','כויל / סודר','נבדק - תקין','הועבר לגורם אחר','אחר'];
 const DEF_TYPES=['תקלה חשמלית','תקלה מכנית','תקשורת','תוכנה','אופטיקה / מצלמה','הנעה / מנוע','כבל / מחבר','אחר'];
-let L={key:'lists',vehicles:[],items:[],types:DEF_TYPES.slice()};
+let L={key:'lists',vehicles:[],items:[],types:[],locations:[],people:[],me:'',v:2};
 let F=[];
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const nowLocal=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
 const fmt=s=>{if(!s)return'';const [d,t]=s.split('T');const [y,m,dd]=d.split('-');return `${dd}/${m}/${y.slice(2)}${t?' '+t.slice(0,5):''}`};
-const days=(a,b)=>{if(!a)return'';const ms=new Date(b||nowLocal())-new Date(a);const d=ms/864e5;return d<1?Math.max(0,Math.round(ms/36e5))+' שע׳':Math.round(d)+' ימים'};
-const pill=s=>`<span class="pill s-${s}">${STATUS[s]||s}</span>`;
+const days=(a,b)=>{if(!a)return'';const d=Math.max(0,Math.floor((new Date(b||nowLocal())-new Date(a))/864e5));return d===0?'פחות מיום':d===1?'יום אחד':d+' ימים'};
+const pill=f=>`<span class="pill s-${f.status==='closed'?'closed':(f.sub||'open')}">${f.status==='closed'?'סגורה':(SUB[f.sub]||'פתוחה')}</span>`;
 const $=id=>document.getElementById(id);
 const app=$('app');
 const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',2200)};
 const vName=id=>L.vehicles.find(v=>v.id===id)?.name||'—';
 const sortF=a=>a.sort((x,y)=>(x.status==='closed')-(y.status==='closed')||(y.opened||'').localeCompare(x.opened||''));
 
-async function load(){F=await all('faults');const m=await P(tx('meta').get('lists'));if(m)L=Object.assign(L,m)}
+async function load(){F=await all('faults');const m=await P(tx('meta').get('lists'));if(m)L=Object.assign(L,m);
+ for(const k of['items','types','locations','people'])L[k]=L[k]||[];
+ for(const f of F)if(f.status==='work'||f.status==='wait'){f.sub=f.status;f.status='open';await put('faults',f)}
+ if(L.v!==2){// v1 -> v2: open/closed with inner state; fault types learned from what was typed
+  L.types=[...new Set(F.map(f=>f.type).filter(Boolean))];L.v=2;await saveL()}}
 const saveL=()=>put('meta',L);
 
 /* ---------- navigation ---------- */
@@ -145,15 +151,15 @@ function chrome(title,{back=false,act=null,fab=true}={}){
 function render(){({home,faults,dash,settings,vehicle,form,fault}[cur.v]||home)(cur)}
 
 /* ---------- views ---------- */
-const faultRow=f=>`<button data-f="${esc(f.id)}"><div class="row"><span class="ft grow">${esc(f.title||f.item||'תקלה')}</span>${pill(f.status)}</div>
-<div class="mut">צ' ${esc(vName(f.vid))} · עמדה ${esc(f.station||'—')}${f.item?' · '+esc(f.item):''}</div>
+const faultRow=f=>`<button data-f="${esc(f.id)}"><div class="row"><span class="ft grow">${esc(f.title||f.item||'תקלה')}</span>${pill(f)}</div>
+<div class="mut">צ' ${esc(vName(f.vid))} · עמדה ${esc(f.station||'—')}${f.item?' · '+esc(f.item):''}${f.location?' · '+esc(f.location):''}</div>
 <div class="mut">נפתחה ${fmt(f.opened)}${f.closed?' · נסגרה '+fmt(f.closed):' · פתוחה '+days(f.opened)}${f.follow?' · <b style="color:var(--amb)">במעקב</b>':''}</div></button>`;
 const bindRows=()=>app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>go({v:'fault',id:b.dataset.f}));
 
 function home(){
  chrome('הכלים שלי',{act:['+ כלי',addVehicle]});
  const open=F.filter(f=>f.status!=='closed');
- let h=`<div class="stat"><div><b>${open.length}</b><span class="mut">תקלות פתוחות</span></div><div><b>${F.filter(f=>f.status==='wait').length}</b><span class="mut">ממתינות לחלק</span></div><div><b>${F.filter(f=>f.follow&&f.status!=='closed').length}</b><span class="mut">במעקב</span></div><div><b>${L.vehicles.length}</b><span class="mut">כלים</span></div></div>`;
+ let h=`<div class="stat"><div><b>${open.length}</b><span class="mut">תקלות פתוחות</span></div><div><b>${F.filter(f=>f.status!=='closed'&&f.sub==='wait').length}</b><span class="mut">ממתינות לחלק</span></div><div><b>${F.filter(f=>f.follow&&f.status!=='closed').length}</b><span class="mut">במעקב</span></div><div><b>${L.vehicles.length}</b><span class="mut">כלים</span></div></div>`;
  if(!L.vehicles.length)h+=`<div class="card empty">עדיין אין כלים.<br>הוסף את הכלי הראשון לפי צ' הרכב.<br><button class="btn full" id="addV1">+ הוספת כלי</button></div>`;
  else h+=`<input class="search" id="q" placeholder="חיפוש צ' רכב…" type="search"><div class="list" id="vl"></div>`;
  app.innerHTML=h;
@@ -184,7 +190,7 @@ function faults(){
  app.innerHTML=`<input class="search" id="q" type="search" placeholder="חיפוש: פריט, מסד, מק״ט, תיאור…" value="${esc(fq)}">
  <div class="seg" id="fsg" style="margin-bottom:12px">${[['active','פתוחות'],['follow','במעקב'],['closed','סגורות'],['all','הכל']].map(([k,t])=>`<button data-k="${k}" class="${fs_===k?'on':''}">${t}</button>`).join('')}</div><div class="list" id="fl"></div>`;
  const draw=()=>{const q=fq.toLowerCase();let a=F.filter(f=>fs_==='all'||(fs_==='active'&&f.status!=='closed')||(fs_==='closed'&&f.status==='closed')||(fs_==='follow'&&f.follow));
-  if(q)a=a.filter(f=>[f.title,f.item,f.serial,f.part,f.details,f.newSerial,f.notes,f.type,f.station,vName(f.vid)].join(' ').toLowerCase().includes(q));
+  if(q)a=a.filter(f=>[f.title,f.item,f.serial,f.part,f.details,f.newSerial,f.notes,f.type,f.station,f.location,f.foundBy,f.fixedBy,vName(f.vid)].join(' ').toLowerCase().includes(q));
   $('fl').innerHTML=sortF(a).map(faultRow).join('')||'<p class="empty">אין תקלות להצגה</p>';bindRows()};
  $('q').oninput=e=>{fq=e.target.value.trim();draw()};
  $('fsg').querySelectorAll('button').forEach(b=>b.onclick=()=>{fs_=b.dataset.k;faults()});draw();
@@ -193,8 +199,8 @@ function faults(){
 function fault({id}){
  const f=F.find(x=>x.id===id);if(!f)return tab('faults');
  chrome('פרטי תקלה',{back:true,act:['עריכה',()=>go({v:'form',id})],fab:false});
- const kv=[["צ' רכב",vName(f.vid)],['עמדה',f.station],['סוג תקלה',f.type],['פריט תקול',f.item],['מסד פריט',f.serial],['מק"ט',f.part],['פירוט',f.details],['מה בוצע',f.action],['פירוט הטיפול',f.actionDetails],['מסד חלק חדש',f.newSerial],['נפתחה',fmt(f.opened)],['נסגרה',fmt(f.closed)],['זמן טיפול',days(f.opened,f.closed)],['הערות',f.notes]].filter(r=>r[1]);
- app.innerHTML=`<div class="card"><div class="row"><h2 class="grow" style="margin:0">${esc(f.title||f.item||'תקלה')}</h2>${pill(f.status)}</div>${f.follow?'<p style="color:var(--amb);font-weight:700;margin:6px 0 0">דורשת מעקב</p>':''}</div>
+ const kv=[["צ' רכב",vName(f.vid)],['עמדה',f.station],['מיקום',f.location],['סטטוס',stLabel(f)],['גילה / בחן',f.foundBy],['טיפל',f.fixedBy],['סוג תקלה',f.type],['פריט תקול',f.item],['מסד פריט',f.serial],['מק"ט',f.part],['פירוט',f.details],['מה בוצע',f.action],['פירוט הטיפול',f.actionDetails],['מסד חלק חדש',f.newSerial],['נפתחה',fmt(f.opened)],['נסגרה',fmt(f.closed)],[f.closed?'זמן טיפול':'פתוחה כבר',days(f.opened,f.closed)],['הערות',f.notes]].filter(r=>r[1]);
+ app.innerHTML=`<div class="card"><div class="row"><h2 class="grow" style="margin:0">${esc(f.title||f.item||'תקלה')}</h2>${pill(f)}</div>${f.follow?'<p style="color:var(--amb);font-weight:700;margin:6px 0 0">דורשת מעקב</p>':''}</div>
  <div class="card"><dl class="kv">${kv.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>
  <div class="card"><b>תיעוד</b><div class="media" id="md"><span class="mut">טוען…</span></div></div>
  ${f.status!=='closed'?'<button class="btn full" id="close">סגירת תקלה</button>':''}
@@ -218,20 +224,23 @@ function opts(list,val,ph){return `<option value="">${ph}</option>`+list.map(x=>
 
 function form({id,vid,closing}){
  const ex=F.find(x=>x.id===id);
- const f=ex?{...ex}:{id:uid(),vid:vid||(L.vehicles.length===1?L.vehicles[0].id:''),status:'open',opened:nowLocal()};
- if(closing){f.status='closed';f.closed=f.closed||nowLocal()}
+ const f=ex?{...ex}:{id:uid(),vid:vid||(L.vehicles.length===1?L.vehicles[0].id:''),status:'open',opened:nowLocal(),foundBy:L.me,fixedBy:L.me};
+ if(closing){f.status='closed';f.closed=f.closed||nowLocal();f.follow=false;if(!f.fixedBy)f.fixedBy=L.me}
  chrome(ex?(closing?'סגירת תקלה':'עריכת תקלה'):'תקלה חדשה',{back:true,fab:false});
  const v=L.vehicles.find(x=>x.id===f.vid);
  app.innerHTML=`<form id="ff" autocomplete="off">
  <div class="card"><div class="g2"><div><label for="f_vid">צ' רכב *</label><select id="f_vid" required><option value="">בחר…</option>${L.vehicles.map(x=>`<option value="${esc(x.id)}" ${x.id===f.vid?'selected':''}>${esc(x.name)}</option>`).join('')}<option value="__new">+ כלי חדש…</option></select></div>
  <div><label for="f_station">מס' עמדה</label><input id="f_station" list="stl" value="${esc(f.station)}" inputmode="text"><datalist id="stl">${(v?.stations||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div></div>
  <label for="f_title">מה התקלה? (כותרת קצרה) *</label><input id="f_title" required value="${esc(f.title)}" placeholder="למשל: אין תנועה בציר הגובה">
- <label for="f_type">סוג תקלה</label><select id="f_type">${opts(L.types,f.type,'בחר…')}</select></div>
+ <label for="f_type">סוג תקלה</label><input id="f_type" list="tyl" value="${esc(f.type)}" placeholder="כתוב בחופשיות"><datalist id="tyl">${L.types.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
+ <label for="f_location">מיקום (בסיס / אזור)</label><input id="f_location" list="lcl" value="${esc(f.location)}"><datalist id="lcl">${L.locations.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
+ <div class="g2"><div><label for="f_foundBy">מי גילה / בחן</label><input id="f_foundBy" list="ppl" value="${esc(f.foundBy)}"></div><div><label for="f_fixedBy">מי טיפל</label><input id="f_fixedBy" list="ppl" value="${esc(f.fixedBy)}"></div></div><datalist id="ppl">${L.people.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div>
  <div class="card"><label for="f_item">פריט תקול</label><input id="f_item" list="itl" value="${esc(f.item)}"><datalist id="itl">${L.items.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
  <div class="g2"><div><label for="f_serial">מסד פריט</label><input id="f_serial" value="${esc(f.serial)}"></div><div><label for="f_part">מק"ט</label><input id="f_part" value="${esc(f.part)}"></div></div>
  <label for="f_details">פירוט מלא של התקלה</label><textarea id="f_details">${esc(f.details)}</textarea>
  <label>תמונות / סרטונים</label><label class="btn sec" style="display:flex;align-items:center;justify-content:center;color:var(--ink);margin:0">📷 צילום או בחירה מהגלריה<input type="file" id="f_media" accept="image/*,video/*" multiple hidden></label><div class="media" id="md"></div></div>
  <div class="card"><label>סטטוס</label><div class="seg" id="f_status">${Object.entries(STATUS).map(([k,t])=>`<button type="button" data-k="${k}" class="${f.status===k?'on':''}">${t}</button>`).join('')}</div>
+ <div id="subWrap" ${f.status==='closed'?'hidden':''}><label>מצב התקלה</label><div class="seg" id="f_sub"><button type="button" data-k="" class="${!f.sub?'on':''}">ללא</button>${Object.entries(SUB).map(([k,t])=>`<button type="button" data-k="${k}" class="${f.sub===k?'on':''}">${t}</button>`).join('')}</div></div>
  <label for="f_action">מה בוצע</label><select id="f_action">${opts(ACTIONS,f.action,'—')}</select>
  <label for="f_actionDetails">פירוט הטיפול</label><textarea id="f_actionDetails" placeholder="מה עשיתי, איך סידרתי">${esc(f.actionDetails)}</textarea>
  <label for="f_newSerial">מסד חלק חדש (אם הוחלף)</label><input id="f_newSerial" value="${esc(f.newSerial)}">
@@ -246,15 +255,16 @@ function form({id,vid,closing}){
  $('f_media').onchange=e=>{for(const file of e.target.files)newMedia.push({id:uid(),faultId:f.id,type:file.type||'image/jpeg',name:file.name,blob:file});e.target.value='';redraw()};
  $('f_vid').onchange=async e=>{if(e.target.value==='__new'){const nv=await addVehicle(true);if(nv){e.target.insertAdjacentHTML('afterbegin',`<option value="${esc(nv.id)}">${esc(nv.name)}</option>`);e.target.value=nv.id}else e.target.value=''}
   const vv=L.vehicles.find(x=>x.id===e.target.value);$('stl').innerHTML=(vv?.stations||[]).map(s=>`<option value="${esc(s)}">`).join('')};
- $('f_status').querySelectorAll('button').forEach(b=>b.onclick=()=>{f.status=b.dataset.k;$('f_status').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(f.status==='closed'&&!$('f_closed').value)$('f_closed').value=nowLocal()});
+ $('f_status').querySelectorAll('button').forEach(b=>b.onclick=()=>{f.status=b.dataset.k;$('f_status').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$('subWrap').hidden=f.status==='closed';if(f.status==='closed'){if(!$('f_closed').value)$('f_closed').value=nowLocal();$('f_follow').checked=false}});
+ $('f_sub').querySelectorAll('button').forEach(b=>b.onclick=()=>{f.sub=b.dataset.k;$('f_sub').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))});
  if($('delF'))$('delF').onclick=async()=>{if(!await ask('למחוק את התקלה הזו לצמיתות?','מחיקה'))return;for(const m of await mediaOf(f.id))await del('media',m.id);await del('faults',f.id);F=F.filter(x=>x.id!==f.id);toast('נמחק');stack.pop();cur=stack.pop()||{v:'home'};render()};
  $('ff').onsubmit=async e=>{e.preventDefault();
-  for(const k of['vid','station','title','type','item','serial','part','details','action','actionDetails','newSerial','opened','closed','notes'])f[k]=$('f_'+k).value.trim();
-  f.follow=$('f_follow').checked;if(f.status!=='closed')f.closed=f.closed||'';
+  for(const k of['vid','station','title','type','location','foundBy','fixedBy','item','serial','part','details','action','actionDetails','newSerial','opened','closed','notes'])f[k]=$('f_'+k).value.trim();
+  f.follow=f.status==='closed'?false:$('f_follow').checked;if(f.status!=='closed')f.closed='';else f.sub='';
   if(!f.vid||f.vid==='__new')return toast("בחר צ' רכב");
   // learn lists
   const vv=L.vehicles.find(x=>x.id===f.vid);if(f.station&&vv&&!vv.stations.includes(f.station))vv.stations.push(f.station);
-  if(f.item&&!L.items.includes(f.item))L.items.push(f.item);
+  const learn=(k,v)=>{if(v&&!L[k].includes(v))L[k].push(v)};learn('items',f.item);learn('types',f.type);learn('locations',f.location);learn('people',f.foundBy);learn('people',f.fixedBy);
   await saveL();f.updated=new Date().toISOString();
   for(const m of newMedia)await put('media',m);for(const mid of newMedia.removed)await del('media',mid);
   await put('faults',f);const i=F.findIndex(x=>x.id===f.id);if(i>=0)F[i]=f;else F.push(f);
@@ -276,7 +286,7 @@ function dash(){
  <div class="card warn"><b>תקלות חוזרות</b><p class="mut" style="margin:2px 0 8px">פריט או תקלה שהופיעו יותר מפעם אחת. אדום = ב־3 כלים או יותר, כלומר בעיה רוחבית.</p>
  ${rec.length?rec.slice(0,15).map(([kind,k,o])=>`<button class="seg-r" data-q="${esc(k)}" style="all:unset;display:block;cursor:pointer;padding:8px 0;border-top:1px solid var(--line);width:100%"><div class="row"><span class="grow"><b>${esc(k)}</b> <span class="mut">(${kind})</span></span><span class="pill ${o.v.size>=3?'s-open':'s-work'}">${o.v.size} כלים</span></div><div class="mut">${o.n} פעמים · ${o.s.size} עמדות · ${o.open} פתוחות</div></button>`).join(''):'<p class="mut">אין כרגע תקלות שחוזרות על עצמן. הכל חד פעמי.</p>'}</div>
  <div class="card"><b>פריטים שמתקלקלים הכי הרבה</b>${items.length?bars(items):'<p class="mut">מלא "פריט תקול" כדי לראות</p>'}</div>
- <div class="card"><b>לפי סוג תקלה</b>${types.length?bars(types):'<p class="mut">בחר "סוג תקלה" כדי לראות</p>'}</div>
+ <div class="card"><b>לפי סוג תקלה</b>${types.length?bars(types):'<p class="mut">מלא "סוג תקלה" כדי לראות</p>'}</div>
  <div class="card"><b>תקלות לפי כלי</b>${bars(byV)}</div>
  <div class="card"><b>תקלות לפי חודש</b><div style="display:flex;align-items:flex-end;gap:4px;height:120px;margin-top:10px">${mk.map(k=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%"><small>${months[k]}</small><div style="width:100%;background:var(--pri2);border-radius:4px 4px 0 0;height:${months[k]/mmx*85}%"></div><small class="mut">${k.slice(5)}/${k.slice(2,4)}</small></div>`).join('')}</div></div>
  <button class="btn full" id="rep">דוח כללי להדפסה / PDF</button>`;
@@ -288,7 +298,7 @@ function dash(){
 async function report(vid){
  const fs=sortF(F.filter(f=>!vid||f.vid===vid));const r=$('report');
  const rows=[];for(const f of fs){const ms=(await mediaOf(f.id)).filter(m=>m.type.startsWith('image'));
-  rows.push(`<tr><td>${esc(vName(f.vid))}</td><td>${esc(f.station)}</td><td><b>${esc(f.title)}</b><br>${esc(f.details)}</td><td>${esc(f.item)}<br>מסד: ${esc(f.serial)}<br>מק"ט: ${esc(f.part)}</td><td>${STATUS[f.status]}</td><td>${esc(f.action)}<br>${esc(f.actionDetails)}${f.newSerial?'<br>מסד חדש: '+esc(f.newSerial):''}</td><td>${fmt(f.opened)}<br>${fmt(f.closed)}</td><td>${ms.map(m=>`<img src="${URL.createObjectURL(m.blob)}">`).join('')}</td></tr>`)}
+  rows.push(`<tr><td>${esc(vName(f.vid))}</td><td>${esc(f.station)}</td><td><b>${esc(f.title)}</b><br>${esc(f.details)}</td><td>${esc(f.item)}<br>מסד: ${esc(f.serial)}<br>מק"ט: ${esc(f.part)}</td><td>${stLabel(f)}${f.location?'<br>'+esc(f.location):''}</td><td>${esc(f.action)}${f.fixedBy?'<br>טיפל: '+esc(f.fixedBy):''}<br>${esc(f.actionDetails)}${f.newSerial?'<br>מסד חדש: '+esc(f.newSerial):''}</td><td>${fmt(f.opened)}<br>${fmt(f.closed)}</td><td>${ms.map(m=>`<img src="${URL.createObjectURL(m.blob)}">`).join('')}</td></tr>`)}
  r.innerHTML=`<h1>דוח תקלות${vid?" – צ' "+esc(vName(vid)):''}</h1><p>הופק ${fmt(nowLocal())} · ${fs.length} תקלות · ${fs.filter(f=>f.status!=='closed').length} פתוחות</p>
  <table><thead><tr><th>צ'</th><th>עמדה</th><th>תקלה</th><th>פריט</th><th>סטטוס</th><th>טיפול</th><th>פתיחה/סגירה</th><th>תמונות</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
  setTimeout(()=>{try{window.print()}catch(e){toast('ההדפסה לא זמינה כאן')}},300);
@@ -307,7 +317,10 @@ function settings(){
  <div class="row"><button class="btn grow" id="bk">שמירת גיבוי</button><label class="btn sec grow" style="display:flex;align-items:center;justify-content:center;color:var(--ink);margin:0">שחזור מגיבוי<input type="file" id="rs" accept=".json,application/json" hidden></label></div>
  <p class="mut" id="lastBk">${L.lastBackup?'גיבוי אחרון: '+fmt(L.lastBackup):'עוד לא בוצע גיבוי'}</p></div>
  <div class="card"><b>ייצוא לאקסל</b><p class="mut">טבלה של כל התקלות (בלי תמונות), נפתחת באקסל.</p><button class="btn full" id="csv">ייצוא טבלה (CSV)</button></div>
- <div class="card"><b>סוגי תקלות</b><div style="margin:8px 0">${chips('types')}</div><button class="btn sec" data-add="types">+ הוספה</button></div>
+ <div class="card"><label for="me" style="margin-top:0">השם שלי (ממולא אוטומטית ב"מי גילה" וב"מי טיפל")</label><div class="row"><input id="me" class="grow" value="${esc(L.me)}" style="width:auto"><button class="btn" id="saveMe">שמירה</button></div></div>
+ <div class="card"><b>סוגי תקלות שמורים</b><p class="mut">נשמרים לבד ממה שאתה כותב. אפשר להסיר כאן שגיאות הקלדה.</p><div style="margin:8px 0">${chips('types')||'<span class="mut">אין עדיין</span>'}</div></div>
+ <div class="card"><b>מיקומים שמורים</b><div style="margin:8px 0">${chips('locations')||'<span class="mut">אין עדיין</span>'}</div></div>
+ <div class="card"><b>אנשי צוות שמורים</b><div style="margin:8px 0">${chips('people')||'<span class="mut">אין עדיין</span>'}</div><button class="btn sec" data-add="people">+ הוספה</button></div>
  <div class="card"><b>פריטים שמורים</b><p class="mut">נוספים אוטומטית כשאתה רושם פריט חדש.</p><div style="margin:8px 0">${chips('items')||'<span class="mut">אין עדיין</span>'}</div><button class="btn sec" data-add="items">+ הוספה</button></div>
  <div class="card"><b>כלים</b>${L.vehicles.map(v=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><span class="grow">צ' ${esc(v.name)} <span class="mut">(${F.filter(f=>f.vid===v.id).length} תקלות)</span></span><button class="btn sec" data-ev="${esc(v.id)}">עריכה</button><button class="btn red" data-dv="${esc(v.id)}">✕</button></div>`).join('')||'<p class="mut">אין כלים</p>'}<button class="btn sec" id="av" style="margin-top:8px">+ כלי</button></div>
  <p class="mut" style="text-align:center">גרסה 1 · הנתונים לא יוצאים מהמכשיר</p>`;
@@ -315,6 +328,7 @@ function settings(){
  app.querySelectorAll('[data-add]').forEach(b=>b.onclick=async()=>{const n=await ask('שם חדש','הוספה','');if(n&&!L[b.dataset.add].includes(n)){L[b.dataset.add].push(n);await saveL();settings()}});
  app.querySelectorAll('[data-ev]').forEach(b=>b.onclick=()=>editVehicle(L.vehicles.find(v=>v.id===b.dataset.ev)));
  app.querySelectorAll('[data-dv]').forEach(b=>b.onclick=async()=>{const n=F.filter(f=>f.vid===b.dataset.dv).length;if(n){toast(`לכלי יש ${n} תקלות. מחק אותן קודם`);return}if(await ask('למחוק את הכלי?','מחיקה')){L.vehicles=L.vehicles.filter(v=>v.id!==b.dataset.dv);await saveL();settings()}});
+ $('saveMe').onclick=async()=>{L.me=$('me').value.trim();if(L.me&&!L.people.includes(L.me))L.people.push(L.me);await saveL();toast('נשמר ✓');settings()};
  $('av').onclick=addVehicle;$('bk').onclick=backup;$('csv').onclick=csv;
  $('rs').onchange=e=>restore(e.target.files[0]);
 }
@@ -328,8 +342,8 @@ async function backup(){toast('מכין גיבוי…');const media=[];for(const
 async function restore(file){if(!file)return;try{const o=JSON.parse(await file.text());if(o.app!=='fault-tracker')throw 0;
  if(!await ask(`לשחזר ${o.faults.length} תקלות מהגיבוי? תקלות קיימות עם אותו מזהה יוחלפו.`,'שחזור'))return;
  for(const f of o.faults)await put('faults',f);for(const m of o.media){const r=await fetch(m.blob);await put('media',{...m,blob:await r.blob()})}
- const v=new Map(L.vehicles.map(x=>[x.id,x]));o.lists.vehicles.forEach(x=>v.set(x.id,x));L.vehicles=[...v.values()];L.items=[...new Set([...L.items,...o.lists.items])];L.types=[...new Set([...L.types,...o.lists.types])];await saveL();await load();toast('שוחזר ✓');settings()}catch(e){toast('קובץ גיבוי לא תקין')}}
-async function csv(){const cols=[["צ' רכב",f=>vName(f.vid)],['עמדה','station'],['תקלה','title'],['סוג','type'],['פריט','item'],['מסד','serial'],['מק"ט','part'],['פירוט','details'],['סטטוס',f=>STATUS[f.status]],['מה בוצע','action'],['פירוט טיפול','actionDetails'],['מסד חדש','newSerial'],['נפתחה',f=>fmt(f.opened)],['נסגרה',f=>fmt(f.closed)],['מעקב',f=>f.follow?'כן':''],['הערות','notes']];
+ const v=new Map(L.vehicles.map(x=>[x.id,x]));o.lists.vehicles.forEach(x=>v.set(x.id,x));L.vehicles=[...v.values()];L.items=[...new Set([...L.items,...o.lists.items])];for(const k of['locations','people'])L[k]=[...new Set([...L[k],...(o.lists[k]||[])])];L.types=[...new Set([...L.types,...o.lists.types])];await saveL();await load();toast('שוחזר ✓');settings()}catch(e){toast('קובץ גיבוי לא תקין')}}
+async function csv(){const cols=[["צ' רכב",f=>vName(f.vid)],['עמדה','station'],['תקלה','title'],['סוג','type'],['פריט','item'],['מסד','serial'],['מק"ט','part'],['פירוט','details'],['סטטוס',stLabel],['מיקום','location'],['גילה / בחן','foundBy'],['טיפל','fixedBy'],['מה בוצע','action'],['פירוט טיפול','actionDetails'],['מסד חדש','newSerial'],['נפתחה',f=>fmt(f.opened)],['נסגרה',f=>fmt(f.closed)],['מעקב',f=>f.follow?'כן':''],['הערות','notes']];
  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
  const txt='\ufeff'+[cols.map(c=>q(c[0])).join(','),...sortF(F.slice()).map(f=>cols.map(([,k])=>q(typeof k==='function'?k(f):f[k])).join(','))].join('\r\n');
  share(new Blob([txt],{type:'text/csv'}),`תקלות-${nowLocal().slice(0,10)}.csv`)}
