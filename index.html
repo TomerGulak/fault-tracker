@@ -337,9 +337,9 @@ async function repView(o){
  chrome('דוח',{back:true,fab:false});
  app.innerHTML='<p class="empty">מכין דוח…</p>';
  const {el,fs}=await buildReport(o);if(cur!==o)return;
- app.innerHTML=`<div class="row" style="margin-bottom:12px"><button class="btn grow" id="pdf">שיתוף / שמירה כ-PDF</button><button class="btn sec grow" id="rcsv">טבלה לאקסל</button></div>`;
+ app.innerHTML=`<div class="row" style="margin-bottom:12px"><button class="btn grow" id="pdf">שמירת PDF</button><button class="btn sec grow" id="rcsv">טבלה לאקסל</button></div>`;
  const wrap=document.createElement('div');wrap.className='rpw';wrap.append(el);app.append(wrap);
- $('pdf').onclick=async()=>{const b=$('pdf');b.disabled=true;b.textContent='מכין PDF…';try{await makePdf(el,repTitle(o))}catch(e){console.error(e);toast('יצירת PDF נכשלה')}b.disabled=false;b.textContent='שיתוף / שמירה כ-PDF'};
+ $('pdf').onclick=async()=>{const b=$('pdf');b.disabled=true;b.textContent='מכין PDF…';try{await makePdf(el,repTitle(o))}catch(e){console.error(e);toast('יצירת PDF נכשלה')}b.disabled=false;b.textContent='שמירת PDF'};
  $('rcsv').onclick=()=>csv(fs,repTitle(o));
 }
 let pdfLib;
