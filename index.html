@@ -380,7 +380,7 @@ function settings(){
  <div class="card"><b>אנשי צוות שמורים</b><div style="margin:8px 0">${chips('people')||'<span class="mut">אין עדיין</span>'}</div><button class="btn sec" data-add="people">+ הוספה</button></div>
  <div class="card"><b>פריטים שמורים</b><p class="mut">נוספים אוטומטית כשאתה רושם פריט חדש.</p><div style="margin:8px 0">${chips('items')||'<span class="mut">אין עדיין</span>'}</div><button class="btn sec" data-add="items">+ הוספה</button></div>
  <div class="card"><b>כלים</b>${L.vehicles.map(v=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><span class="grow">צ' ${esc(v.name)} <span class="mut">(${F.filter(f=>f.vid===v.id).length} תקלות)</span></span><button class="btn sec" data-ev="${esc(v.id)}">עריכה</button><button class="btn red" data-dv="${esc(v.id)}">✕</button></div>`).join('')||'<p class="mut">אין כלים</p>'}<button class="btn sec" id="av" style="margin-top:8px">+ כלי</button></div>
- <p class="mut" style="text-align:center">גרסה 6 · הנתונים לא יוצאים מהמכשיר</p>`;
+ <p class="mut" style="text-align:center">גרסה 6 · נוצר על ידי תומר גולק<br>הנתונים לא יוצאים מהמכשיר</p>`;
  app.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{L[b.dataset.del].splice(+b.dataset.i,1);await saveL();settings()});
  app.querySelectorAll('[data-add]').forEach(b=>b.onclick=async()=>{const n=await ask('שם חדש','הוספה','');if(n&&!L[b.dataset.add].includes(n)){L[b.dataset.add].push(n);await saveL();settings()}});
  app.querySelectorAll('[data-ev]').forEach(b=>b.onclick=()=>editVehicle(L.vehicles.find(v=>v.id===b.dataset.ev)));
