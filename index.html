@@ -159,7 +159,7 @@ function home(){
  app.innerHTML=h;
  if($('addV1'))$('addV1').onclick=addVehicle;
  const draw=q=>{$('vl').innerHTML=L.vehicles.filter(v=>v.name.includes(q)).sort((a,b)=>a.name.localeCompare(b.name,'he',{numeric:true})).map(v=>{const fs=F.filter(f=>f.vid===v.id),o=fs.filter(f=>f.status!=='closed').length;
-  return `<button data-v="${esc(v.id)}"><div class="row"><span class="ft grow">צ' ${esc(v.name)}</span>${o?`<span class="pill s-open">${o} פתוחות</span>`:`<span class="pill s-closed">תקין</span>`}</div><div class="mut">${(v.stations||[]).length} עמדות · ${fs.length} תקלות בהיסטוריה</div></button>`}).join('')||'<p class="empty">לא נמצא</p>';
+  return `<button data-v="${esc(v.id)}"><div class="row"><span class="ft grow">צ' ${esc(v.name)}</span>${o?`<span class="pill s-open">${o} פתוחות</span>`:`<span class="pill s-closed">תקין</span>`}</div><div class="mut">${fs.length} תקלות בהיסטוריה</div></button>`}).join('')||'<p class="empty">לא נמצא</p>';
   $('vl').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>go({v:'vehicle',vid:b.dataset.v}))};
  if($('q')){draw('');$('q').oninput=e=>draw(e.target.value.trim())}
 }
@@ -297,9 +297,8 @@ async function report(vid){
 /* ---------- vehicles & settings ---------- */
 function ask(msg,okText='אישור',input){return new Promise(res=>{const d=$('dlg');d.innerHTML=`<form method="dialog"><p style="margin-top:0">${esc(msg)}</p>${input!==undefined?`<input id="dlgIn" value="${esc(input)}">`:''}<div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" value="0">ביטול</button><button class="btn" value="1">${esc(okText)}</button></div></form>`;d.onclose=()=>res(d.returnValue==='1'?(input!==undefined?$('dlgIn').value.trim():true):false);d.showModal();$('dlgIn')?.focus()})}
 async function addVehicle(ret){const n=await ask("צ' הרכב (מספר הכלי)",'הוספה','');if(!n)return;if(L.vehicles.some(v=>v.name===n)){toast('הכלי כבר קיים');return}
- const st=await ask('מספרי העמדות בכלי, מופרדים בפסיק (אפשר להשאיר ריק)','שמירה','');
- const v={id:uid(),name:n,stations:(st||'').split(/[,،\s]+/).filter(Boolean)};L.vehicles.push(v);await saveL();toast('נוסף');if(ret===true)return v;render()}
-async function editVehicle(v){const n=await ask("צ' הרכב",'שמירה',v.name);if(!n)return;v.name=n;const st=await ask('עמדות (מופרדות בפסיק)','שמירה',(v.stations||[]).join(', '));if(st!==false)v.stations=st.split(/[,،\s]+/).filter(Boolean);await saveL();render()}
+ const v={id:uid(),name:n,stations:[]};L.vehicles.push(v);await saveL();toast('נוסף');if(ret===true)return v;render()}
+async function editVehicle(v){const n=await ask("צ' הרכב",'שמירה',v.name);if(!n)return;v.name=n;await saveL();render()}
 
 function settings(){
  chrome('הגדרות וגיבוי');
@@ -310,7 +309,7 @@ function settings(){
  <div class="card"><b>ייצוא לאקסל</b><p class="mut">טבלה של כל התקלות (בלי תמונות), נפתחת באקסל.</p><button class="btn full" id="csv">ייצוא טבלה (CSV)</button></div>
  <div class="card"><b>סוגי תקלות</b><div style="margin:8px 0">${chips('types')}</div><button class="btn sec" data-add="types">+ הוספה</button></div>
  <div class="card"><b>פריטים שמורים</b><p class="mut">נוספים אוטומטית כשאתה רושם פריט חדש.</p><div style="margin:8px 0">${chips('items')||'<span class="mut">אין עדיין</span>'}</div><button class="btn sec" data-add="items">+ הוספה</button></div>
- <div class="card"><b>כלים</b>${L.vehicles.map(v=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><span class="grow">צ' ${esc(v.name)} <span class="mut">(${(v.stations||[]).join(', ')||'ללא עמדות'})</span></span><button class="btn sec" data-ev="${esc(v.id)}">עריכה</button><button class="btn red" data-dv="${esc(v.id)}">✕</button></div>`).join('')||'<p class="mut">אין כלים</p>'}<button class="btn sec" id="av" style="margin-top:8px">+ כלי</button></div>
+ <div class="card"><b>כלים</b>${L.vehicles.map(v=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><span class="grow">צ' ${esc(v.name)} <span class="mut">(${F.filter(f=>f.vid===v.id).length} תקלות)</span></span><button class="btn sec" data-ev="${esc(v.id)}">עריכה</button><button class="btn red" data-dv="${esc(v.id)}">✕</button></div>`).join('')||'<p class="mut">אין כלים</p>'}<button class="btn sec" id="av" style="margin-top:8px">+ כלי</button></div>
  <p class="mut" style="text-align:center">גרסה 1 · הנתונים לא יוצאים מהמכשיר</p>`;
  app.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{L[b.dataset.del].splice(+b.dataset.i,1);await saveL();settings()});
  app.querySelectorAll('[data-add]').forEach(b=>b.onclick=async()=>{const n=await ask('שם חדש','הוספה','');if(n&&!L[b.dataset.add].includes(n)){L[b.dataset.add].push(n);await saveL();settings()}});
