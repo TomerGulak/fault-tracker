@@ -336,7 +336,7 @@ async function csv(){const cols=[["צ' רכב",f=>vName(f.vid)],['עמדה','sta
  share(new Blob([txt],{type:'text/csv'}),`תקלות-${nowLocal().slice(0,10)}.csv`)}
 
 /* ---------- start ---------- */
-(async()=>{try{db=await openDB();await load();navigator.storage?.persist?.()}catch(e){app.innerHTML='<p class="empty">הדפדפן לא מאפשר שמירת נתונים כאן. פתח את הקישור ב-Safari והוסף למסך הבית.</p>';return}render()})();
+(async()=>{try{db=await openDB();await load();navigator.storage?.persist?.();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){app.innerHTML='<p class="empty">הדפדפן לא מאפשר שמירת נתונים כאן. פתח את הקישור ב-Safari והוסף למסך הבית.</p>';return}render()})();
 }
 </script>
 </body>
