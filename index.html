@@ -366,29 +366,38 @@ let ocrW;
 function loadScript(src){return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=rej;document.head.append(sc)})}
 async function ocrWorker(prog){if(ocrW)return ocrW;if(!window.Tesseract)await loadScript('ocr/tesseract.min.js');
  const base=new URL('ocr/',location.href).href;
- ocrW=window.Tesseract.createWorker('eng',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base,gzip:true,cacheMethod:'none',workerBlobURL:false,logger:m=>prog(m)}).catch(e=>{ocrW=null;throw e});return ocrW}
+ ocrW=window.Tesseract.createWorker(['eng','heb'],1,{workerPath:base+'worker.min.js',corePath:base,langPath:base,gzip:true,cacheMethod:'none',workerBlobURL:false,logger:m=>prog(m)}).catch(e=>{ocrW=null;throw e});return ocrW}
 async function prepImage(file){const bmp=await createImageBitmap(file);const k=Math.min(1,2200/Math.max(bmp.width,bmp.height));
  const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';x.drawImage(bmp,0,0,c.width,c.height);return c}
 const fixCode=v=>v.replace(/[|]/g,'1').replace(/\s+/g,'').replace(/[.,;:]+$/,'').toUpperCase();
-function parsePlate(text){
- const lines=text.split(/\n/).map(l=>l.trim()).filter(Boolean),U=text.toUpperCase();
- const grab=(re,clean=fixCode)=>{for(const l of lines){const m=l.toUpperCase().match(re);if(m&&m[m.length-1])return clean(m[m.length-1])}return ''};
- const part=grab(/(?:P\s*\/\s*N|\bPN\b|PART\s*(?:NO|NUMBER|N[O0]\.?|#)|CAT(?:ALOG)?\s*NO|מק"?ט)\s*[:.#=\-]?\s*([A-Z0-9][A-Z0-9\-\/.]{2,})/);
- const serial=grab(/(?:S\s*\/\s*N|\bSN\b|SER(?:IAL)?\.?\s*(?:NO|NUMBER|N[O0]\.?|#)?|מסד)\s*[:.#=\-]?\s*([A-Z0-9][A-Z0-9\-\/.]{1,})/);
- const rev=grab(/(?:\bREV(?:ISION)?\b\.?|רוויזיה)\s*[:.#=\-]?\s*([A-Z0-9]{1,4})\b/);
- let name=grab(/(?:DESC(?:RIPTION)?|NOMENCLATURE|NAME|ITEM)\s*[:.#=\-]?\s*([A-Z0-9][A-Z0-9 \-\/.]{2,})/,v=>v.trim().replace(/\s+/g,' '));
- return {part,serial,rev,name,lines};
+const MINCONF=75; // below this the value is left empty so nothing wrong gets filled in by mistake
+function parsePlate(data){
+ let lines=[];(data.blocks||[]).forEach(b=>(b.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>lines.push({t:l.text.replace(/[\u200e\u200f\u202a-\u202e]/g,'').trim(),w:(l.words||[]).map(w=>({t:w.text.toUpperCase().replace(/[^A-Z0-9]/g,''),c:w.confidence}))}))));
+ if(!lines.length)lines=data.text.replace(/[\u200e\u200f\u202a-\u202e]/g,'').split(/\n/).map(t=>({t:t.trim(),w:[]}));lines=lines.filter(l=>l.t);
+ const unsure=[];
+ const grab=(key,re,clean=fixCode)=>{for(const l of lines){const m=l.t.toUpperCase().match(re);if(!m||!m[m.length-1])continue;const v=clean(m[m.length-1]),vk=v.replace(/[^A-Z0-9]/g,'');
+   const ws=l.w.filter(w=>w.t&&vk.includes(w.t)&&w.t.length>=Math.min(2,vk.length));const conf=ws.length?Math.min(...ws.map(w=>w.c)):100;
+   if(conf<MINCONF){unsure.push(key);return ''}return v}return ''};
+ const part=grab('part',/(?:P\s*\/\s*N|\bPN\b|PART\s*(?:NO|NUMBER|N[O0]\.?|#)|CAT(?:ALOG)?\s*NO|מק["״'׳]?ט)\s*[:.#=\-]?\s*([A-Z0-9][A-Z0-9\-\/.]{2,})/);
+ const serial=grab('serial',/(?:S\s*\/\s*N|\bSN\b|SER(?:IAL)?\.?\s*(?:NO|NUMBER|N[O0]\.?|#)?|מסד|מס["'׳]?\s*סידורי|מספר\s*סידורי)\s*[:.#=\-]?\s*([A-Z0-9][A-Z0-9\-\/.]{1,})/);
+ const rev=grab('rev',/(?:\bREV(?:ISION)?\b\.?|רוויזיה|רביזיה|מהדורה)\s*[:.#=\-]?\s*([A-Z0-9]{1,4})\b/);
+ let name=grab('item',/(?:DESC(?:RIPTION)?|NOMENCLATURE|NAME|ITEM|תיאור|שם\s*(?:הפריט|פריט)?)\s*[:.#=\-]?\s*([A-Zא-ת][A-Zא-ת0-9 \-\/."]{2,})/,v=>v.trim().replace(/\s+/g,' '));
+ if(!name&&!unsure.includes('item')){// many plates print the name, unlabelled, just above the part number
+  const k=lines.findIndex(l=>/(P\s*\/\s*N|\bPN\b|PART\s*N|מק["״'׳]?ט)/i.test(l.t));
+  for(let x=k-1;x>=0&&x>=k-2;x--){const t=lines[x].t.replace(/[^A-Za-zא-ת0-9 \-\/]/g,'').trim();const letters=(t.match(/[A-Za-zא-ת]/g)||[]).length;
+   if(t.length>=4&&t.length<=40&&letters/t.length>.75&&!/[:]/.test(lines[x].t)){const conf=lines[x].w.length?Math.min(...lines[x].w.filter(w=>w.t).map(w=>w.c)):100;if(conf>=MINCONF)name=t.toUpperCase().replace(/\s+/g,' ');break}}}
+ return {part,serial,rev,name,unsure,lines:lines.map(l=>l.t)};
 }
 function scanPlate(file,which){return new Promise(async done=>{
  const d=$('dlg');d.onclose=null;d.returnValue='';d.innerHTML=`<p style="margin-top:0"><b>סורק את הפלטה…</b></p><p class="mut" id="scP">מכין זיהוי טקסט (בפעם הראשונה זה לוקח קצת יותר)</p><div style="height:8px;background:var(--line);border-radius:4px;overflow:hidden"><div id="scB" style="height:100%;width:5%;background:var(--pri2)"></div></div><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="scX">ביטול</button></div>`;
  let cancelled=false;$('scX').onclick=()=>{cancelled=true;d.close();done(null)};d.showModal();
  const prog=m=>{if(m.status==='recognizing text'&&$('scB')){$('scB').style.width=(20+m.progress*80)+'%';$('scP').textContent='מזהה טקסט…'}};
- let r;try{const w=await ocrWorker(prog);if(cancelled)return;$('scB').style.width='20%';const img=await prepImage(file);r=parsePlate((await w.recognize(img)).data.text)}
+ let r;try{const w=await ocrWorker(prog);if(cancelled)return;$('scB').style.width='20%';const img=await prepImage(file);r=parsePlate((await w.recognize(img)).data)}
  catch(e){console.error(e);if(cancelled)return;d.innerHTML=`<p style="margin-top:0">הסריקה לא הצליחה. אם זו הפעם הראשונה, צריך קליטה כדי להכין את זיהוי הטקסט.</p><div class="row" style="justify-content:flex-end"><button class="btn" id="scX">סגירה</button></div>`;$('scX').onclick=()=>{d.close();done(null)};return}
  if(cancelled)return;
  const F2=which==='new'?[['newSerial','מסד חלק חדש',r.serial],['newRev','רוויזיה חלק חדש',r.rev]]:[['part','מק"ט',r.part],['serial','מסד',r.serial],['rev','רוויזיה',r.rev],['item','שם הפריט',r.name]];
  d.innerHTML=`<form method="dialog"><p style="margin-top:0"><b>מה שזוהה</b><br><span class="mut">בדוק ותקן לפני המילוי. אפשר גם להעתיק מהטקסט שזוהה למטה.</span></p>
- ${F2.map(([k,l,v])=>`<label for="sc_${k}">${l}</label><input id="sc_${k}" value="${esc(v)}" autocapitalize="characters">`).join('')}
+ ${F2.map(([k,l,v])=>`<label for="sc_${k}">${l}</label><input id="sc_${k}" value="${esc(v)}" autocapitalize="characters" placeholder="${r.unsure.includes(k.replace(/^new(.)/,(_,c)=>c.toLowerCase()))?'לא זוהה בוודאות, השלם ידנית':'לא נמצא'}">`).join('')}
  <details style="margin-top:10px"><summary class="mut">כל הטקסט שזוהה</summary><pre style="white-space:pre-wrap;font-size:13px;direction:ltr;text-align:left">${esc(r.lines.join('\n'))}</pre></details>
  <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="scKeep" checked style="width:22px;min-height:22px"> לצרף את התמונה לתיעוד</label>
  <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" value="0">ביטול</button><button class="btn" value="1">מילוי</button></div></form>`;
