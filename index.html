@@ -70,7 +70,7 @@ dialog::backdrop{background:#0007}
 :focus-visible{outline:3px solid var(--amb);outline-offset:2px}
 /* report */
 .rpw{background:#fff;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
-.rp{background:#fff;color:#111;padding:18px;font-size:14px;line-height:1.45;direction:rtl}
+.rp{background:#fff;color:#111;padding:18px;font-size:14px;line-height:1.45}
 .rp .rh{border-bottom:3px solid #3d5a2a;padding-bottom:8px;margin-bottom:12px}.rp h1{font-size:22px;margin:0}.rp .rh p{margin:2px 0 0;color:#555}
 .rp .rk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}.rp .rk div{background:#f1f3ec;border-radius:8px;padding:8px;font-size:12px;color:#444}.rp .rk b{display:block;font-size:22px;color:#111}
 .rp .rs{margin-bottom:10px}.rp .rs div{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.rp .rs .c{background:#f1f3ec;border-radius:12px;padding:2px 10px;font-size:13px}
@@ -94,6 +94,7 @@ dialog::backdrop{background:#0007}
 <div id="lightbox"></div>
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
+<script src="i18n.js"></script>
 <script>
 {
 /* ---------- storage (IndexedDB, on this phone only) ---------- */
@@ -354,10 +355,11 @@ async function makePdf(el,title){
  // html2canvas loses spaces in right-to-left text: give each word its own element so the browser's own layout is kept
  el=el.cloneNode(true);const host=document.createElement('div');host.style.cssText='position:fixed;left:-10000px;top:0;width:760px';host.append(el);document.body.append(host);
  const tw=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);const nodes=[];while(tw.nextNode())if(tw.currentNode.nodeValue.trim())nodes.push(tw.currentNode);
- for(const n of nodes){const frag=document.createDocumentFragment();n.nodeValue.split(/(\s+)/).forEach(w=>{if(!w)return;if(/^\s+$/.test(w))frag.append(' ');else{const sp=document.createElement('span');sp.style.display='inline-block';sp.textContent=w;frag.append(sp)}});n.replaceWith(frag)}
+ for(const n of nodes){const frag=document.createDocumentFragment();n.nodeValue.split(/(\s+)/).forEach(w=>{if(!w)return;if(/^\s+$/.test(w))frag.append(' ');else{const sp=document.createElement('span');sp.style.display='inline-block';sp.textContent=w;frag.append(sp)}});
+  if(/[\u0590-\u05FF]/.test(n.nodeValue)&&getComputedStyle(n.parentNode).direction!=='rtl'){const box=document.createElement('span');box.dir='rtl';box.style.display='inline-block';box.append(frag);n.replaceWith(box)}else n.replaceWith(frag)}
  try{
  const blob=await h2p().set({margin:[8,8,8,8],filename:title+'.pdf',image:{type:'jpeg',quality:.9},html2canvas:{scale:2,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css'],avoid:['.rf','.rk','.rs']}}).from(el).outputPdf('blob');
- await share(new Blob([blob],{type:'application/pdf'}),title.replace(/[\\/:*?"<>|']/g,'')+'.pdf');
+ await share(new Blob([blob],{type:'application/pdf'}),I18N.tr(title).replace(/[\\/:*?"<>|']/g,'')+'.pdf');
  }finally{host.remove()}
 }
 
@@ -428,13 +430,14 @@ function settings(){
  <div class="card"><b>אנשי צוות שמורים</b><div style="margin:8px 0">${chips('people')||'<span class="mut">אין עדיין</span>'}</div><button class="btn sec" data-add="people">+ הוספה</button></div>
  <div class="card"><b>פריטים שמורים</b><p class="mut">נוספים אוטומטית כשאתה רושם פריט חדש.</p><div style="margin:8px 0">${chips('items')||'<span class="mut">אין עדיין</span>'}</div><button class="btn sec" data-add="items">+ הוספה</button></div>
  <div class="card"><b>כלים</b>${L.vehicles.map(v=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><span class="grow">צ' ${esc(v.name)} <span class="mut">(${F.filter(f=>f.vid===v.id).length} תקלות)</span></span><button class="btn sec" data-ev="${esc(v.id)}">עריכה</button><button class="btn red" data-dv="${esc(v.id)}">✕</button></div>`).join('')||'<p class="mut">אין כלים</p>'}<button class="btn sec" id="av" style="margin-top:8px">+ כלי</button></div>
+ <div class="card"><b>שפה</b><div class="seg" style="margin-top:8px" id="langSeg"><button data-l="he" class="${I18N.lang()==='he'?'on':''}">עברית</button><button data-l="en" class="${I18N.lang()==='en'?'on':''}">English</button></div></div>
  <p class="mut" style="text-align:center">גרסה 1.0 · נוצר על ידי תומר גולאק<br>הנתונים לא יוצאים מהמכשיר</p>`;
  app.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{L[b.dataset.del].splice(+b.dataset.i,1);await saveL();settings()});
  app.querySelectorAll('[data-add]').forEach(b=>b.onclick=async()=>{const n=await ask('שם חדש','הוספה','');if(n&&!L[b.dataset.add].includes(n)){L[b.dataset.add].push(n);await saveL();settings()}});
  app.querySelectorAll('[data-ev]').forEach(b=>b.onclick=()=>editVehicle(L.vehicles.find(v=>v.id===b.dataset.ev)));
  app.querySelectorAll('[data-dv]').forEach(b=>b.onclick=async()=>{if(await deleteVehicle(b.dataset.dv))settings()});
  $('saveMe').onclick=async()=>{L.me=$('me').value.trim();if(L.me&&!L.people.includes(L.me))L.people.push(L.me);await saveL();toast('נשמר ✓');settings()};
- $('av').onclick=addVehicle;$('bk').onclick=backup;$('csv').onclick=()=>csv();
+ $('av').onclick=addVehicle;$('langSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(b.dataset.l!==I18N.lang())I18N.set(b.dataset.l)});$('bk').onclick=backup;$('csv').onclick=()=>csv();
  $('rs').onchange=e=>restore(e.target.files[0]);
 }
 async function share(blob,name){const file=new File([blob],name,{type:blob.type});
@@ -446,7 +449,7 @@ async function share(blob,name){const file=new File([blob],name,{type:blob.type}
 const b64=blob=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(blob)});
 async function backup(){toast('מכין גיבוי…');const media=[];for(const m of await all('media'))media.push({...m,blob:await b64(m.blob)});
  const data=JSON.stringify({app:'fault-tracker',v:1,at:new Date().toISOString(),lists:L,faults:F,media});
- const d=nowLocal().slice(0,10);if(await share(new Blob([data],{type:'application/json'}),`גיבוי-תקלות-${d}.json`)){L.lastBackup=nowLocal();await saveL();if(cur.v==='settings')settings()}}
+ const d=nowLocal().slice(0,10);if(await share(new Blob([data],{type:'application/json'}),`${I18N.tr('גיבוי-תקלות')}-${d}.json`)){L.lastBackup=nowLocal();await saveL();if(cur.v==='settings')settings()}}
 async function restore(file){if(!file)return;try{const o=JSON.parse(await file.text());if(o.app!=='fault-tracker')throw 0;
  if(!await ask(`לייבא ${o.faults.length} תקלות ו-${o.lists.vehicles.length} כלים מהקובץ? הם יתווספו למה שכבר יש באפליקציה, ושום דבר לא יימחק. כלי עם אותו צ' יאוחד.`,'ייבוא'))return;
  // a vehicle with the same צ' that was added separately on another phone becomes one vehicle
@@ -456,11 +459,11 @@ async function restore(file){if(!file)return;try{const o=JSON.parse(await file.t
  const v=new Map(L.vehicles.map(x=>[x.id,x]));o.lists.vehicles.forEach(x=>v.set(x.id,x));L.vehicles=[...v.values()];L.items=[...new Set([...L.items,...o.lists.items])];for(const k of['locations','people'])L[k]=[...new Set([...L[k],...(o.lists[k]||[])])];L.types=[...new Set([...L.types,...o.lists.types])];await saveL();await load();toast('יובא ✓');settings()}catch(e){toast('קובץ גיבוי לא תקין')}}
 async function csv(subset,title){const fsx=Array.isArray(subset)?subset:F;const cols=[["צ' רכב",f=>vName(f.vid)],['עמדה','station'],['תקלה','title'],['סוג','type'],['פריט','item'],['מסד','serial'],['מק"ט','part'],['רוויזיה','rev'],['פירוט','details'],['סטטוס',stLabel],['מיקום','location'],['גילה / בחן','foundBy'],['טיפל','fixedBy'],['מה בוצע','action'],['פירוט טיפול','actionDetails'],['מסד חדש','newSerial'],['רוויזיה חדשה','newRev'],['נפתחה',f=>fmt(f.opened)],['נסגרה',f=>fmt(f.closed)],['מעקב',f=>f.follow?'כן':''],['הערות','notes']];
  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
- const txt='\ufeff'+[cols.map(c=>q(c[0])).join(','),...sortF(fsx.slice()).map(f=>cols.map(([,k])=>q(typeof k==='function'?k(f):f[k])).join(','))].join('\r\n');
- share(new Blob([txt],{type:'text/csv'}),`${(title||'תקלות').replace(/[\\/:*?"<>|']/g,'')}-${nowLocal().slice(0,10)}.csv`)}
+ const txt='\ufeff'+[cols.map(c=>q(I18N.tr(c[0]))).join(','),...sortF(fsx.slice()).map(f=>cols.map(([,k])=>q(typeof k==='function'?I18N.tr(k(f)):f[k])).join(','))].join('\r\n');
+ share(new Blob([txt],{type:'text/csv'}),`${I18N.tr(title||'תקלות').replace(/[\\/:*?"<>|']/g,'')}-${nowLocal().slice(0,10)}.csv`)}
 
 /* ---------- start ---------- */
-(async()=>{try{db=await openDB();await load();navigator.storage?.persist?.();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){app.innerHTML='<p class="empty">הדפדפן לא מאפשר שמירת נתונים כאן. פתח את הקישור ב-Safari והוסף למסך הבית.</p>';return}render()})();
+(async()=>{try{db=await openDB();await load();navigator.storage?.persist?.();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){app.innerHTML='<p class="empty">הדפדפן לא מאפשר שמירת נתונים כאן. פתח את הקישור ב-Safari והוסף למסך הבית.</p>';return}render();I18N.start()})();
 }
 </script>
 </body>
