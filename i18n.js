@@ -49,6 +49,7 @@ const EX={
 'קובץ גיבוי לא תקין':'Invalid backup file','יצירת PDF נכשלה':'PDF creation failed','בחר צ\' רכב':'Choose a vehicle number','פחות מיום':'less than a day','יום אחד':'1 day',
 'הדפדפן לא מאפשר שמירת נתונים כאן. פתח את הקישור ב-Safari והוסף למסך הבית.':'This browser does not allow saving data here. Open the link in Safari and add it to the Home Screen.',
 'תקלה':'Fault','חזרה':'Back','הסרה':'Remove',
+'🎤 הכתבה':'🎤 Dictate','⏹ עצור':'⏹ Stop','הכתבה קולית':'Voice dictation','אין הרשאה למיקרופון':'No microphone permission','ההכתבה לא זמינה כאן':'Dictation is not available here','פריט או תקלה שהופיעו יותר מפעם אחת. אדום = נכשל 3 פעמים או יותר, או הופיע ב־3 כלים או יותר.':'Items or faults seen more than once. Red = failed 3+ times or seen in 3+ vehicles.',
 'תקופת הדוח':'Report period','חודש אחרון':'Last month','3 חודשים':'3 months','טווח תאריכים':'Date range','מתאריך':'From','עד תאריך':'To',
 '30 יום':'30 days','90 יום':'90 days','שנה':'Year','מצב התקלות':'Fault status','אין תקלות בתקופה הזו':'No faults in this period','הכלים הבעייתיים ביותר':'Most problematic vehicles','לחיצה על כלי פותחת את כל התקלות שלו.':'Tap a vehicle to see all its faults.','כלי':'Vehicle','פריטים':'Items','ימי טיפול':'Days to fix','אין נתונים':'No data','לפי מק"ט':'By part number','אותו פריט יכול להופיע בכמה מק"טים. לחיצה מציגה את התקלות.':'The same item can have several part numbers. Tap to see the faults.','מלא "מק"ט" כדי לראות':'Fill in "Part no." to see this',
 '📋 אותה תקלה בכלי אחר':'📋 Same fault on another vehicle','אותה תקלה בכלי אחר':'Same fault on another vehicle',
