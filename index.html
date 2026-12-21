@@ -190,7 +190,7 @@ function faults(){
  app.innerHTML=`<input class="search" id="q" type="search" placeholder="חיפוש: פריט, מסד, מק״ט, תיאור…" value="${esc(fq)}">
  <div class="seg" id="fsg" style="margin-bottom:12px">${[['active','פתוחות'],['follow','במעקב'],['closed','סגורות'],['all','הכל']].map(([k,t])=>`<button data-k="${k}" class="${fs_===k?'on':''}">${t}</button>`).join('')}</div><div class="list" id="fl"></div>`;
  const draw=()=>{const q=fq.toLowerCase();let a=F.filter(f=>fs_==='all'||(fs_==='active'&&f.status!=='closed')||(fs_==='closed'&&f.status==='closed')||(fs_==='follow'&&f.follow));
-  if(q)a=a.filter(f=>[f.title,f.item,f.serial,f.part,f.details,f.newSerial,f.notes,f.type,f.station,f.location,f.foundBy,f.fixedBy,vName(f.vid)].join(' ').toLowerCase().includes(q));
+  if(q)a=a.filter(f=>[f.title,f.item,f.serial,f.part,f.rev,f.newRev,f.details,f.newSerial,f.notes,f.type,f.station,f.location,f.foundBy,f.fixedBy,vName(f.vid)].join(' ').toLowerCase().includes(q));
   $('fl').innerHTML=sortF(a).map(faultRow).join('')||'<p class="empty">אין תקלות להצגה</p>';bindRows()};
  $('q').oninput=e=>{fq=e.target.value.trim();draw()};
  $('fsg').querySelectorAll('button').forEach(b=>b.onclick=()=>{fs_=b.dataset.k;faults()});draw();
@@ -199,7 +199,7 @@ function faults(){
 function fault({id}){
  const f=F.find(x=>x.id===id);if(!f)return tab('faults');
  chrome('פרטי תקלה',{back:true,act:['עריכה',()=>go({v:'form',id})],fab:false});
- const kv=[["צ' רכב",vName(f.vid)],['עמדה',f.station],['מיקום',f.location],['סטטוס',stLabel(f)],['גילה / בחן',f.foundBy],['טיפל',f.fixedBy],['סוג תקלה',f.type],['פריט תקול',f.item],['מסד פריט',f.serial],['מק"ט',f.part],['פירוט',f.details],['מה בוצע',f.action],['פירוט הטיפול',f.actionDetails],['מסד חלק חדש',f.newSerial],['נפתחה',fmt(f.opened)],['נסגרה',fmt(f.closed)],[f.closed?'זמן טיפול':'פתוחה כבר',days(f.opened,f.closed)],['הערות',f.notes]].filter(r=>r[1]);
+ const kv=[["צ' רכב",vName(f.vid)],['עמדה',f.station],['מיקום',f.location],['סטטוס',stLabel(f)],['גילה / בחן',f.foundBy],['טיפל',f.fixedBy],['סוג תקלה',f.type],['פריט תקול',f.item],['מסד פריט',f.serial],['מק"ט',f.part],['רוויזיה',f.rev],['פירוט',f.details],['מה בוצע',f.action],['פירוט הטיפול',f.actionDetails],['מסד חלק חדש',f.newSerial],['רוויזיה חלק חדש',f.newRev],['נפתחה',fmt(f.opened)],['נסגרה',fmt(f.closed)],[f.closed?'זמן טיפול':'פתוחה כבר',days(f.opened,f.closed)],['הערות',f.notes]].filter(r=>r[1]);
  app.innerHTML=`<div class="card"><div class="row"><h2 class="grow" style="margin:0">${esc(f.title||f.item||'תקלה')}</h2>${pill(f)}</div>${f.follow?'<p style="color:var(--amb);font-weight:700;margin:6px 0 0">דורשת מעקב</p>':''}</div>
  <div class="card"><dl class="kv">${kv.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>
  <div class="card"><b>תיעוד</b><div class="media" id="md"><span class="mut">טוען…</span></div></div>
@@ -236,15 +236,16 @@ function form({id,vid,closing}){
  <label for="f_type">סוג תקלה</label><input id="f_type" list="tyl" value="${esc(f.type)}" placeholder="כתוב בחופשיות"><datalist id="tyl">${L.types.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
  <label for="f_location">מיקום (בסיס / אזור)</label><input id="f_location" list="lcl" value="${esc(f.location)}"><datalist id="lcl">${L.locations.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
  <div class="g2"><div><label for="f_foundBy">מי גילה / בחן</label><input id="f_foundBy" list="ppl" value="${esc(f.foundBy)}"></div><div><label for="f_fixedBy">מי טיפל</label><input id="f_fixedBy" list="ppl" value="${esc(f.fixedBy)}"></div></div><datalist id="ppl">${L.people.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div>
- <div class="card"><label for="f_item">פריט תקול</label><input id="f_item" list="itl" value="${esc(f.item)}"><datalist id="itl">${L.items.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
- <div class="g2"><div><label for="f_serial">מסד פריט</label><input id="f_serial" value="${esc(f.serial)}"></div><div><label for="f_part">מק"ט</label><input id="f_part" value="${esc(f.part)}"></div></div>
+ <div class="card"><label class="btn sec" style="display:flex;align-items:center;justify-content:center;color:var(--ink);margin:10px 0 0">📷 סרוק פלטה / מדבקה<input type="file" accept="image/*" capture="environment" hidden data-scan="old"></label><label for="f_item">פריט תקול</label><input id="f_item" list="itl" value="${esc(f.item)}"><datalist id="itl">${L.items.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
+ <div class="g2"><div><label for="f_part">מק"ט</label><input id="f_part" value="${esc(f.part)}"></div><div><label for="f_serial">מסד פריט</label><input id="f_serial" value="${esc(f.serial)}"></div></div>
+ <label for="f_rev">רוויזיה</label><input id="f_rev" value="${esc(f.rev)}">
  <label for="f_details">פירוט מלא של התקלה</label><textarea id="f_details">${esc(f.details)}</textarea>
  <label>תמונות / סרטונים</label><label class="btn sec" style="display:flex;align-items:center;justify-content:center;color:var(--ink);margin:0">📷 צילום או בחירה מהגלריה<input type="file" id="f_media" accept="image/*,video/*" multiple hidden></label><div class="media" id="md"></div></div>
  <div class="card"><label>סטטוס</label><div class="seg" id="f_status">${Object.entries(STATUS).map(([k,t])=>`<button type="button" data-k="${k}" class="${f.status===k?'on':''}">${t}</button>`).join('')}</div>
  <div id="subWrap" ${f.status==='closed'?'hidden':''}><label>מצב התקלה</label><div class="seg" id="f_sub"><button type="button" data-k="" class="${!f.sub?'on':''}">ללא</button>${Object.entries(SUB).map(([k,t])=>`<button type="button" data-k="${k}" class="${f.sub===k?'on':''}">${t}</button>`).join('')}</div></div>
  <label for="f_action">מה בוצע</label><select id="f_action">${opts(ACTIONS,f.action,'—')}</select>
  <label for="f_actionDetails">פירוט הטיפול</label><textarea id="f_actionDetails" placeholder="מה עשיתי, איך סידרתי">${esc(f.actionDetails)}</textarea>
- <label for="f_newSerial">מסד חלק חדש (אם הוחלף)</label><input id="f_newSerial" value="${esc(f.newSerial)}">
+ <label class="btn sec" style="display:flex;align-items:center;justify-content:center;color:var(--ink);margin:10px 0 0">📷 סרוק פלטה / מדבקה<input type="file" accept="image/*" capture="environment" hidden data-scan="new"></label><div class="g2"><div><label for="f_newSerial">מסד חלק חדש (אם הוחלף)</label><input id="f_newSerial" value="${esc(f.newSerial)}"></div><div><label for="f_newRev">רוויזיה חלק חדש</label><input id="f_newRev" value="${esc(f.newRev)}"></div></div>
  <div class="g2"><div><label for="f_opened">נפתחה</label><input type="datetime-local" id="f_opened" value="${esc(f.opened)}"></div><div><label for="f_closed">נסגרה</label><input type="datetime-local" id="f_closed" value="${esc(f.closed)}"></div></div>
  <label style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:16px;margin-top:14px"><input type="checkbox" id="f_follow" ${f.follow?'checked':''} style="width:24px;min-height:24px"> דורשת מעקב</label>
  <label for="f_notes">הערות</label><textarea id="f_notes">${esc(f.notes)}</textarea></div>
@@ -253,6 +254,10 @@ function form({id,vid,closing}){
  const newMedia=[];newMedia.removed=[];
  const redraw=()=>showMedia(f.id,$('md'),m=>{const i=newMedia.indexOf(m);if(i>=0)newMedia.splice(i,1);else newMedia.removed.push(m.id);redraw()},newMedia);
  redraw();
+ app.querySelectorAll('[data-scan]').forEach(inp=>inp.onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;
+  const res=await scanPlate(file,inp.dataset.scan);if(!res)return;
+  for(const [k,v] of Object.entries(res.vals))if(v&&$('f_'+k))$('f_'+k).value=v;
+  if(res.keep){newMedia.push({id:uid(),faultId:f.id,type:file.type||'image/jpeg',name:file.name,blob:file});redraw()}toast('מולא ✓')});
  $('f_media').onchange=e=>{for(const file of e.target.files)newMedia.push({id:uid(),faultId:f.id,type:file.type||'image/jpeg',name:file.name,blob:file});e.target.value='';redraw()};
  $('f_vid').onchange=async e=>{if(e.target.value==='__new'){const nv=await addVehicle(true);if(nv){e.target.insertAdjacentHTML('afterbegin',`<option value="${esc(nv.id)}">${esc(nv.name)}</option>`);e.target.value=nv.id}else e.target.value=''}
   const vv=L.vehicles.find(x=>x.id===e.target.value);$('stl').innerHTML=(vv?.stations||[]).map(s=>`<option value="${esc(s)}">`).join('')};
@@ -260,7 +265,7 @@ function form({id,vid,closing}){
  $('f_sub').querySelectorAll('button').forEach(b=>b.onclick=()=>{f.sub=b.dataset.k;$('f_sub').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))});
  if($('delF'))$('delF').onclick=async()=>{if(!await ask('למחוק את התקלה הזו לצמיתות?','מחיקה'))return;for(const m of await mediaOf(f.id))await del('media',m.id);await del('faults',f.id);F=F.filter(x=>x.id!==f.id);toast('נמחק');stack.pop();cur=stack.pop()||{v:'home'};render()};
  $('ff').onsubmit=async e=>{e.preventDefault();
-  for(const k of['vid','station','title','type','location','foundBy','fixedBy','item','serial','part','details','action','actionDetails','newSerial','opened','closed','notes'])f[k]=$('f_'+k).value.trim();
+  for(const k of['vid','station','title','type','location','foundBy','fixedBy','item','serial','part','rev','details','action','actionDetails','newSerial','newRev','opened','closed','notes'])f[k]=$('f_'+k).value.trim();
   f.follow=f.status==='closed'?false:$('f_follow').checked;if(f.status!=='closed')f.closed='';else f.sub='';
   if(!f.vid||f.vid==='__new')return toast("בחר צ' רכב");
   // learn lists
@@ -325,10 +330,10 @@ async function buildReport(o){
  <div class="rk"><div><b>${fs.length}</b>תקלות</div><div><b>${fs.filter(f=>f.status!=='closed').length}</b>פתוחות</div><div><b>${fs.filter(f=>f.status==='closed').length}</b>סגורות</div><div><b>${avgDays(fs)}</b>ימי טיפול בממוצע</div></div>
  ${o.vid?'':list('לפי כלי',byV)}${o.q?'':list('לפי פריט',byI)}${list('לפי סוג תקלה',byT)}`;
  for(const f of fs){const ms=await mediaOf(f.id);const imgs=[];for(const m of ms)if(m.type.startsWith('image'))imgs.push(await b64(m.blob));const vids=ms.length-imgs.length;
-  const kv=[["צ'",vName(f.vid)],['עמדה',f.station],['מיקום',f.location],['סוג',f.type],['פריט',f.item],['מסד',f.serial],['מק"ט',f.part],['גילה / בחן',f.foundBy],['טיפל',f.fixedBy],['נפתחה',fmt(f.opened)],['נסגרה',fmt(f.closed)],[f.closed?'זמן טיפול':'פתוחה כבר',days(f.opened,f.closed)]].filter(x=>x[1]);
+  const kv=[["צ'",vName(f.vid)],['עמדה',f.station],['מיקום',f.location],['סוג',f.type],['פריט',f.item],['מסד',f.serial],['מק"ט',f.part],['רוויזיה',f.rev],['גילה / בחן',f.foundBy],['טיפל',f.fixedBy],['נפתחה',fmt(f.opened)],['נסגרה',fmt(f.closed)],[f.closed?'זמן טיפול':'פתוחה כבר',days(f.opened,f.closed)]].filter(x=>x[1]);
   h+=`<div class="rf"><div class="rt"><b>${esc(f.title||f.item||'תקלה')}</b><span class="pill s-${f.status==='closed'?'closed':(f.sub||'open')}">${esc(stLabel(f))}</span></div>
   <div class="rg">${kv.map(([k,v])=>`<span><i>${esc(k)}:</i> ${esc(v)}</span>`).join('')}</div>
-  ${f.details?`<p><i>פירוט:</i> ${esc(f.details)}</p>`:''}${f.action||f.actionDetails?`<p><i>טיפול:</i> ${esc([f.action,f.actionDetails].filter(Boolean).join(' – '))}</p>`:''}${f.newSerial?`<p><i>מסד חלק חדש:</i> ${esc(f.newSerial)}</p>`:''}${f.notes?`<p><i>הערות:</i> ${esc(f.notes)}</p>`:''}
+  ${f.details?`<p><i>פירוט:</i> ${esc(f.details)}</p>`:''}${f.action||f.actionDetails?`<p><i>טיפול:</i> ${esc([f.action,f.actionDetails].filter(Boolean).join(' – '))}</p>`:''}${f.newSerial?`<p><i>מסד חלק חדש:</i> ${esc(f.newSerial)}${f.newRev?' · רוויזיה '+esc(f.newRev):''}</p>`:''}${f.notes?`<p><i>הערות:</i> ${esc(f.notes)}</p>`:''}
   ${imgs.length?`<div class="ri">${imgs.map(u=>`<img src="${u}">`).join('')}</div>`:''}${vids?`<p class="mut">+ ${vids} סרטונים (באפליקציה)</p>`:''}</div>`}
  if(!fs.length)h+='<p>אין תקלות להצגה.</p>';
  el.innerHTML=h;return {el,fs};
@@ -355,6 +360,40 @@ async function makePdf(el,title){
  await share(new Blob([blob],{type:'application/pdf'}),title.replace(/[\\/:*?"<>|']/g,'')+'.pdf');
  }finally{host.remove()}
 }
+
+/* ---------- nameplate scan (text recognition runs on the phone) ---------- */
+let ocrW;
+function loadScript(src){return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=rej;document.head.append(sc)})}
+async function ocrWorker(prog){if(ocrW)return ocrW;if(!window.Tesseract)await loadScript('ocr/tesseract.min.js');
+ const base=new URL('ocr/',location.href).href;
+ ocrW=window.Tesseract.createWorker('eng',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base,gzip:true,cacheMethod:'none',workerBlobURL:false,logger:m=>prog(m)}).catch(e=>{ocrW=null;throw e});return ocrW}
+async function prepImage(file){const bmp=await createImageBitmap(file);const k=Math.min(1,2200/Math.max(bmp.width,bmp.height));
+ const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';x.drawImage(bmp,0,0,c.width,c.height);return c}
+const fixCode=v=>v.replace(/[|]/g,'1').replace(/\s+/g,'').replace(/[.,;:]+$/,'').toUpperCase();
+function parsePlate(text){
+ const lines=text.split(/\n/).map(l=>l.trim()).filter(Boolean),U=text.toUpperCase();
+ const grab=(re,clean=fixCode)=>{for(const l of lines){const m=l.toUpperCase().match(re);if(m&&m[m.length-1])return clean(m[m.length-1])}return ''};
+ const part=grab(/(?:P\s*\/\s*N|\bPN\b|PART\s*(?:NO|NUMBER|N[O0]\.?|#)|CAT(?:ALOG)?\s*NO|מק"?ט)\s*[:.#=\-]?\s*([A-Z0-9][A-Z0-9\-\/.]{2,})/);
+ const serial=grab(/(?:S\s*\/\s*N|\bSN\b|SER(?:IAL)?\.?\s*(?:NO|NUMBER|N[O0]\.?|#)?|מסד)\s*[:.#=\-]?\s*([A-Z0-9][A-Z0-9\-\/.]{1,})/);
+ const rev=grab(/(?:\bREV(?:ISION)?\b\.?|רוויזיה)\s*[:.#=\-]?\s*([A-Z0-9]{1,4})\b/);
+ let name=grab(/(?:DESC(?:RIPTION)?|NOMENCLATURE|NAME|ITEM)\s*[:.#=\-]?\s*([A-Z0-9][A-Z0-9 \-\/.]{2,})/,v=>v.trim().replace(/\s+/g,' '));
+ return {part,serial,rev,name,lines};
+}
+function scanPlate(file,which){return new Promise(async done=>{
+ const d=$('dlg');d.onclose=null;d.returnValue='';d.innerHTML=`<p style="margin-top:0"><b>סורק את הפלטה…</b></p><p class="mut" id="scP">מכין זיהוי טקסט (בפעם הראשונה זה לוקח קצת יותר)</p><div style="height:8px;background:var(--line);border-radius:4px;overflow:hidden"><div id="scB" style="height:100%;width:5%;background:var(--pri2)"></div></div><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="scX">ביטול</button></div>`;
+ let cancelled=false;$('scX').onclick=()=>{cancelled=true;d.close();done(null)};d.showModal();
+ const prog=m=>{if(m.status==='recognizing text'&&$('scB')){$('scB').style.width=(20+m.progress*80)+'%';$('scP').textContent='מזהה טקסט…'}};
+ let r;try{const w=await ocrWorker(prog);if(cancelled)return;$('scB').style.width='20%';const img=await prepImage(file);r=parsePlate((await w.recognize(img)).data.text)}
+ catch(e){console.error(e);if(cancelled)return;d.innerHTML=`<p style="margin-top:0">הסריקה לא הצליחה. אם זו הפעם הראשונה, צריך קליטה כדי להכין את זיהוי הטקסט.</p><div class="row" style="justify-content:flex-end"><button class="btn" id="scX">סגירה</button></div>`;$('scX').onclick=()=>{d.close();done(null)};return}
+ if(cancelled)return;
+ const F2=which==='new'?[['newSerial','מסד חלק חדש',r.serial],['newRev','רוויזיה חלק חדש',r.rev]]:[['part','מק"ט',r.part],['serial','מסד',r.serial],['rev','רוויזיה',r.rev],['item','שם הפריט',r.name]];
+ d.innerHTML=`<form method="dialog"><p style="margin-top:0"><b>מה שזוהה</b><br><span class="mut">בדוק ותקן לפני המילוי. אפשר גם להעתיק מהטקסט שזוהה למטה.</span></p>
+ ${F2.map(([k,l,v])=>`<label for="sc_${k}">${l}</label><input id="sc_${k}" value="${esc(v)}" autocapitalize="characters">`).join('')}
+ <details style="margin-top:10px"><summary class="mut">כל הטקסט שזוהה</summary><pre style="white-space:pre-wrap;font-size:13px;direction:ltr;text-align:left">${esc(r.lines.join('\n'))}</pre></details>
+ <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="scKeep" checked style="width:22px;min-height:22px"> לצרף את התמונה לתיעוד</label>
+ <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" value="0">ביטול</button><button class="btn" value="1">מילוי</button></div></form>`;
+ d.onclose=()=>{d.onclose=null;if(d.returnValue!=='1')return done(null);const vals={};F2.forEach(([k])=>vals[k]=$('sc_'+k).value.trim());done({vals,keep:$('scKeep').checked})};
+})}
 
 /* ---------- vehicles & settings ---------- */
 function ask(msg,okText='אישור',input){return new Promise(res=>{const d=$('dlg');d.innerHTML=`<form method="dialog"><p style="margin-top:0">${esc(msg)}</p>${input!==undefined?`<input id="dlgIn" value="${esc(input)}">`:''}<div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" value="0">ביטול</button><button class="btn" value="1">${esc(okText)}</button></div></form>`;d.onclose=()=>res(d.returnValue==='1'?(input!==undefined?$('dlgIn').value.trim():true):false);d.showModal();$('dlgIn')?.focus()})}
@@ -406,7 +445,7 @@ async function restore(file){if(!file)return;try{const o=JSON.parse(await file.t
  o.lists.vehicles=o.lists.vehicles.filter(x=>{const id=byName.get(x.name.trim());if(id&&id!==x.id){remap[x.id]=id;return false}return true});
  for(const f of o.faults){if(remap[f.vid])f.vid=remap[f.vid];await put('faults',f)}for(const m of o.media){const r=await fetch(m.blob);await put('media',{...m,blob:await r.blob()})}
  const v=new Map(L.vehicles.map(x=>[x.id,x]));o.lists.vehicles.forEach(x=>v.set(x.id,x));L.vehicles=[...v.values()];L.items=[...new Set([...L.items,...o.lists.items])];for(const k of['locations','people'])L[k]=[...new Set([...L[k],...(o.lists[k]||[])])];L.types=[...new Set([...L.types,...o.lists.types])];await saveL();await load();toast('יובא ✓');settings()}catch(e){toast('קובץ גיבוי לא תקין')}}
-async function csv(subset,title){const fsx=Array.isArray(subset)?subset:F;const cols=[["צ' רכב",f=>vName(f.vid)],['עמדה','station'],['תקלה','title'],['סוג','type'],['פריט','item'],['מסד','serial'],['מק"ט','part'],['פירוט','details'],['סטטוס',stLabel],['מיקום','location'],['גילה / בחן','foundBy'],['טיפל','fixedBy'],['מה בוצע','action'],['פירוט טיפול','actionDetails'],['מסד חדש','newSerial'],['נפתחה',f=>fmt(f.opened)],['נסגרה',f=>fmt(f.closed)],['מעקב',f=>f.follow?'כן':''],['הערות','notes']];
+async function csv(subset,title){const fsx=Array.isArray(subset)?subset:F;const cols=[["צ' רכב",f=>vName(f.vid)],['עמדה','station'],['תקלה','title'],['סוג','type'],['פריט','item'],['מסד','serial'],['מק"ט','part'],['רוויזיה','rev'],['פירוט','details'],['סטטוס',stLabel],['מיקום','location'],['גילה / בחן','foundBy'],['טיפל','fixedBy'],['מה בוצע','action'],['פירוט טיפול','actionDetails'],['מסד חדש','newSerial'],['רוויזיה חדשה','newRev'],['נפתחה',f=>fmt(f.opened)],['נסגרה',f=>fmt(f.closed)],['מעקב',f=>f.follow?'כן':''],['הערות','notes']];
  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
  const txt='\ufeff'+[cols.map(c=>q(c[0])).join(','),...sortF(fsx.slice()).map(f=>cols.map(([,k])=>q(typeof k==='function'?k(f):f[k])).join(','))].join('\r\n');
  share(new Blob([txt],{type:'text/csv'}),`${(title||'תקלות').replace(/[\\/:*?"<>|']/g,'')}-${nowLocal().slice(0,10)}.csv`)}
