@@ -205,7 +205,8 @@ function fault({id}){
  <div class="card"><dl class="kv">${kv.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>
  <div class="card"><b>תיעוד</b><div class="media" id="md"><span class="mut">טוען…</span></div></div>
  ${f.status!=='closed'?'<button class="btn full" id="close">סגירת תקלה</button>':''}
- <button class="btn sec full" id="toV">לכל התקלות של צ' ${esc(vName(f.vid))}</button>${f.item?`<button class="btn sec full" id="toP">לכל התקלות של ${esc(f.item)}</button>`:''}`;
+ <button class="btn sec full" id="toV">לכל התקלות של צ' ${esc(vName(f.vid))}</button><button class="btn sec full" id="dup">📋 אותה תקלה בכלי אחר</button>${f.item?`<button class="btn sec full" id="toP">לכל התקלות של ${esc(f.item)}</button>`:''}`;
+ $('dup').onclick=()=>go({v:'form',copyOf:id});
  if($('toP'))$('toP').onclick=()=>go({v:'part',q:f.item});
  if($('close'))$('close').onclick=()=>go({v:'form',id,closing:true});
  $('toV').onclick=()=>go({v:'vehicle',vid:f.vid});
@@ -224,11 +225,14 @@ $('lightbox').onclick=e=>{const lb=$('lightbox');lb.classList.remove('on');lb.in
 
 function opts(list,val,ph){return `<option value="">${ph}</option>`+list.map(x=>`<option ${x===val?'selected':''}>${esc(x)}</option>`).join('')+(val&&!list.includes(val)?`<option selected>${esc(val)}</option>`:'')}
 
-function form({id,vid,closing}){
+function form({id,vid,closing,copyOf}){
  const ex=F.find(x=>x.id===id);
- const f=ex?{...ex}:{id:uid(),vid:vid||(L.vehicles.length===1?L.vehicles[0].id:''),status:'open',opened:nowLocal(),foundBy:L.me,fixedBy:L.me};
+ const src=F.find(x=>x.id===copyOf);
+ const f=ex?{...ex}:{id:uid(),vid:vid||(!src&&L.vehicles.length===1?L.vehicles[0].id:''),status:'open',opened:nowLocal(),foundBy:L.me,fixedBy:L.me};
+ // same fault on another vehicle: copy what describes the fault, not this unit's serials, photos or treatment
+ if(src)for(const k of['title','type','item','part','details','location'])f[k]=src[k];
  if(closing){f.status='closed';f.closed=f.closed||nowLocal();f.follow=false;if(!f.fixedBy)f.fixedBy=L.me}
- chrome(ex?(closing?'סגירת תקלה':'עריכת תקלה'):'תקלה חדשה',{back:true,fab:false});
+ chrome(ex?(closing?'סגירת תקלה':'עריכת תקלה'):src?'אותה תקלה בכלי אחר':'תקלה חדשה',{back:true,fab:false});
  const v=L.vehicles.find(x=>x.id===f.vid);
  app.innerHTML=`<form id="ff" autocomplete="off">
  <div class="card"><div class="g2"><div><label for="f_vid">צ' רכב *</label><select id="f_vid" required><option value="">בחר…</option>${L.vehicles.map(x=>`<option value="${esc(x.id)}" ${x.id===f.vid?'selected':''}>${esc(x.name)}</option>`).join('')}<option value="__new">+ כלי חדש…</option></select></div>

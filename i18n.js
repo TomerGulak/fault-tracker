@@ -49,6 +49,7 @@ const EX={
 'קובץ גיבוי לא תקין':'Invalid backup file','יצירת PDF נכשלה':'PDF creation failed','בחר צ\' רכב':'Choose a vehicle number','פחות מיום':'less than a day','יום אחד':'1 day',
 'הדפדפן לא מאפשר שמירת נתונים כאן. פתח את הקישור ב-Safari והוסף למסך הבית.':'This browser does not allow saving data here. Open the link in Safari and add it to the Home Screen.',
 'תקלה':'Fault','חזרה':'Back','הסרה':'Remove',
+'📋 אותה תקלה בכלי אחר':'📋 Same fault on another vehicle','אותה תקלה בכלי אחר':'Same fault on another vehicle',
 'סוג':'Type','פירוט טיפול':'Work details','מסד חדש':'New serial','רוויזיה חדשה':'New revision','מעקב':'Follow-up','כן':'Yes','גיבוי-תקלות':'fault-backup',
 };
 const SUBS={'בטיפול':'In progress','ממתינה לחלק':'Waiting for part','בהכנה':'In preparation'};
