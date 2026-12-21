@@ -8,16 +8,22 @@
 <meta name="apple-mobile-web-app-title" content="מעקב תקלות">
 <meta name="theme-color" content="#1f2a1c">
 <title>מעקב תקלות עמדות</title>
+<script>
+// colour theme, applied before the page draws so it never flashes green first
+window.THEMES={green:['ירוק זית','#3d5a2a','#8fb36f','#1f2a1c'],navy:['כחול נייבי','#2b4a7a','#8fb0e0','#16243b'],graphite:['אפור גרפיט','#4a525c','#aab3bd','#22272d'],sand:['חום מדבר','#7a5c34','#d1ad7a','#3b2c19'],wine:['בורדו','#7a2e3a','#e09aa6','#3a161c'],teal:['טורקיז','#1f6b6b','#7fcfc8','#103535']};
+window.themeKey=()=>{try{return localStorage.getItem('ft-theme')||'green'}catch(e){return 'green'}};
+(function(){const t=THEMES[themeKey()]||THEMES.green;const r=document.documentElement.style;r.setProperty('--pri',t[1]);r.setProperty('--pri2',`light-dark(${t[1]},${t[2]})`);r.setProperty('--hdr',t[3]);document.querySelector('meta[name=theme-color]')?.setAttribute('content',t[3])})();
+</script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f4f3ee,#121410);--card:light-dark(#fff,#1c1f19);--ink:light-dark(#1a1d17,#ecebe4);--mut:light-dark(#646a5c,#9ea394);--line:light-dark(#dcdbd2,#2e3329);--pri:#3d5a2a;--pri2:light-dark(#3d5a2a,#8fb36f);--red:#c0392b;--amb:#c98a12;--grn:#2e8b57;--blue:#2f6fa8}
+:root{color-scheme:light dark;--bg:light-dark(#f4f3ee,#121410);--card:light-dark(#fff,#1c1f19);--ink:light-dark(#1a1d17,#ecebe4);--mut:light-dark(#646a5c,#9ea394);--line:light-dark(#dcdbd2,#2e3329);--pri:#3d5a2a;--pri2:light-dark(#3d5a2a,#8fb36f);--hdr:#1f2a1c;--red:#c0392b;--amb:#c98a12;--grn:#2e8b57;--blue:#2f6fa8}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Segoe UI",Arial,sans-serif;overflow-x:clip;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
-header{position:sticky;top:0;z-index:5;background:#1f2a1c;color:#eef1e6;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px}
+header{position:sticky;top:0;z-index:5;background:var(--hdr);color:#eef1e6;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px}
 header h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header button{background:none;border:0;color:inherit;font-size:16px;min-height:44px;padding:0 6px;cursor:pointer}
-main{max-width:900px;margin:0 auto;padding:14px}
+main{max-width:900px;margin:0 auto;padding:14px 14px 80px}
 nav.tabs{position:fixed;bottom:0;inset-inline:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs button{background:none;border:0;color:var(--mut);font-size:13px;padding:8px 0 10px;min-height:56px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
 nav.tabs button.on{color:var(--pri2);font-weight:700}
@@ -72,7 +78,7 @@ dialog::backdrop{background:#0007}
 /* report */
 .rpw{background:#fff;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
 .rp{background:#fff;color:#111;padding:18px;font-size:14px;line-height:1.45}
-.rp .rh{border-bottom:3px solid #3d5a2a;padding-bottom:8px;margin-bottom:12px}.rp h1{font-size:22px;margin:0}.rp .rh p{margin:2px 0 0;color:#555}
+.rp .rh{border-bottom:3px solid var(--pri);padding-bottom:8px;margin-bottom:12px}.rp h1{font-size:22px;margin:0}.rp .rh p{margin:2px 0 0;color:#555}
 .rp .rk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}.rp .rk div{background:#f1f3ec;border-radius:8px;padding:8px;font-size:12px;color:#444}.rp .rk b{display:block;font-size:22px;color:#111}
 .rp .rs{margin-bottom:10px}.rp .rs div{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.rp .rs .c{background:#f1f3ec;border-radius:12px;padding:2px 10px;font-size:13px}
 .rp .rf{border:1px solid #d6d6cf;border-radius:10px;padding:10px 12px;margin-bottom:10px;page-break-inside:avoid;break-inside:avoid}
@@ -478,6 +484,7 @@ function settings(){
  <div class="card"><b>אנשי צוות שמורים</b><div style="margin:8px 0">${chips('people')||'<span class="mut">אין עדיין</span>'}</div><button class="btn sec" data-add="people">+ הוספה</button></div>
  <div class="card"><b>פריטים שמורים</b><p class="mut">נוספים אוטומטית כשאתה רושם פריט חדש.</p><div style="margin:8px 0">${chips('items')||'<span class="mut">אין עדיין</span>'}</div><button class="btn sec" data-add="items">+ הוספה</button></div>
  <div class="card"><b>כלים</b>${L.vehicles.map(v=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><span class="grow">צ' ${esc(v.name)} <span class="mut">(${F.filter(f=>f.vid===v.id).length} תקלות)</span></span><button class="btn sec" data-ev="${esc(v.id)}">עריכה</button><button class="btn red" data-dv="${esc(v.id)}">✕</button></div>`).join('')||'<p class="mut">אין כלים</p>'}<button class="btn sec" id="av" style="margin-top:8px">+ כלי</button></div>
+ <div class="card"><b>צבע האפליקציה</b><div class="seg" style="margin-top:8px" id="thSeg">${Object.entries(THEMES).map(([k,t])=>`<button data-t="${k}" class="${themeKey()===k?'on':''}" style="display:inline-flex;align-items:center;gap:8px"><i style="width:18px;height:18px;border-radius:50%;background:${t[1]};display:inline-block;border:2px solid ${t[3]}"></i>${t[0]}</button>`).join('')}</div></div>
  <div class="card"><b>שפה</b><div class="seg" style="margin-top:8px" id="langSeg"><button data-l="he" class="${I18N.lang()==='he'?'on':''}">עברית</button><button data-l="en" class="${I18N.lang()==='en'?'on':''}">English</button></div></div>
  <p class="mut" style="text-align:center">גרסה 1.0 · נוצר על ידי תומר גולאק<br>הנתונים לא יוצאים מהמכשיר</p>`;
  app.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{L[b.dataset.del].splice(+b.dataset.i,1);await saveL();settings()});
@@ -485,7 +492,7 @@ function settings(){
  app.querySelectorAll('[data-ev]').forEach(b=>b.onclick=()=>editVehicle(L.vehicles.find(v=>v.id===b.dataset.ev)));
  app.querySelectorAll('[data-dv]').forEach(b=>b.onclick=async()=>{if(await deleteVehicle(b.dataset.dv))settings()});
  $('saveMe').onclick=async()=>{L.me=$('me').value.trim();if(L.me&&!L.people.includes(L.me))L.people.push(L.me);await saveL();toast('נשמר ✓');settings()};
- $('av').onclick=addVehicle;$('langSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(b.dataset.l!==I18N.lang())I18N.set(b.dataset.l)});$('bk').onclick=backup;$('csv').onclick=()=>csv();
+ $('av').onclick=addVehicle;$('thSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{try{localStorage.setItem('ft-theme',b.dataset.t)}catch(e){}location.reload()});$('langSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(b.dataset.l!==I18N.lang())I18N.set(b.dataset.l)});$('bk').onclick=backup;$('csv').onclick=()=>csv();
  $('rs').onchange=e=>restore(e.target.files[0]);
 }
 async function share(blob,name){const file=new File([blob],name,{type:blob.type});
