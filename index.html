@@ -29,7 +29,7 @@ h2{font-size:22px;margin:4px 0 12px}h3{font-size:17px;margin:18px 0 8px}
 .grow{flex:1}
 .mut{color:var(--mut);font-size:14px}
 .pill{display:inline-block;border-radius:20px;padding:1px 10px;font-size:13px;font-weight:600;color:#fff;white-space:nowrap}
-.s-open{background:var(--red)}.s-work,.s-prep{background:var(--amb)}.s-wait{background:var(--blue)}.s-closed{background:var(--grn)}
+.s-open{background:var(--red)}.s-work{background:var(--amb)}.s-prep{background:#8e6bbf}.s-wait{background:var(--blue)}.s-closed{background:var(--grn)}
 .stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:12px}
 .stat div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .stat b{display:block;font-size:28px;line-height:1.1}
@@ -283,26 +283,41 @@ function form({id,vid,closing,copyOf}){
 }
 
 /* ---------- analysis ---------- */
+let dashP='all';
 function dash(){
  chrome('ניתוח תקלות');
  if(!F.length){app.innerHTML='<p class="empty">אין עדיין נתונים לניתוח. אחרי שתרשום כמה תקלות, יופיעו כאן גרפים ותקלות חוזרות.</p>';return}
- const grp=(key)=>{const m={};F.forEach(f=>{const k=(f[key]||'').trim();if(!k)return;(m[k]=m[k]||{n:0,v:new Set(),s:new Set(),open:0}).n++;m[k].v.add(f.vid);m[k].s.add(f.vid+'|'+f.station);if(f.status!=='closed')m[k].open++});return Object.entries(m).sort((a,b)=>b[1].n-a[1].n)};
- const bars=(rows,link)=>{const mx=Math.max(...rows.map(r=>r[1].n),1);return `<div class="bars">${rows.slice(0,10).map(([k,o])=>`<div class="r" ${link?`data-part="${esc(k)}" style="cursor:pointer" role="button"`:''}><span title="${esc(k)}">${esc(k)}${link?' ›':''}</span><i class="${o.v.size>=3?'hot':''}" style="width:${o.n/mx*100}%"></i><b>${o.n}</b></div>`).join('')}</div>`};
- const items=grp('item'),types=grp('type'),titles=grp('title');
+ const PER={'30':'30 יום','90':'90 יום','365':'שנה','all':'הכל'};
+ const since=dashP==='all'?'':(()=>{const d=new Date();d.setDate(d.getDate()-(+dashP));return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`})();
+ const FF=F.filter(f=>!since||(f.opened||'')>=since);
+ const grp=(key)=>{const m={};FF.forEach(f=>{const k=(f[key]||'').trim();if(!k)return;(m[k]=m[k]||{n:0,v:new Set(),s:new Set(),open:0,items:new Set()}).n++;m[k].v.add(f.vid);m[k].s.add(f.vid+'|'+f.station);if(f.item)m[k].items.add(f.item);if(f.status!=='closed')m[k].open++});return Object.entries(m).sort((a,b)=>b[1].n-a[1].n)};
+ const bars=(rows,attr,lab=k=>k)=>{const mx=Math.max(...rows.map(r=>r[1].n),1);return `<div class="bars">${rows.slice(0,10).map(([k,o])=>`<div class="r" ${attr?`${attr}="${esc(k)}" style="cursor:pointer" role="button"`:''}><span title="${esc(lab(k,o))}">${esc(lab(k,o))}${attr?' ›':''}</span><i class="${o.v.size>=3?'hot':''}" style="width:${o.n/mx*100}%"></i><b>${o.n}</b></div>`).join('')}</div>`};
+ const items=grp('item'),types=grp('type'),titles=grp('title'),parts=grp('part');
  const rec=[...items.map(r=>['פריט',...r]),...titles.map(r=>['תקלה',...r])].filter(r=>r[2].n>=2).sort((a,b)=>b[2].v.size-a[2].v.size||b[2].n-a[2].n);
- const byV=L.vehicles.map(v=>[v.name,{n:F.filter(f=>f.vid===v.id).length,v:new Set()}]).filter(r=>r[1].n).sort((a,b)=>b[1].n-a[1].n);
- const closed=F.filter(f=>f.status==='closed'&&f.closed&&f.opened);const avg=closed.length?closed.reduce((s,f)=>s+(new Date(f.closed)-new Date(f.opened)),0)/closed.length/864e5:0;
- const months={};F.forEach(f=>{const k=(f.opened||'').slice(0,7);if(k)months[k]=(months[k]||0)+1});const mk=Object.keys(months).sort().slice(-12);const mmx=Math.max(...mk.map(k=>months[k]),1);
- app.innerHTML=`<div class="stat"><div><b>${F.length}</b><span class="mut">סה״כ תקלות</span></div><div><b>${F.filter(f=>f.status!=='closed').length}</b><span class="mut">פתוחות</span></div><div><b>${avg?avg.toFixed(1):'—'}</b><span class="mut">ימי טיפול בממוצע</span></div><div><b>${rec.length}</b><span class="mut">תקלות חוזרות</span></div></div>
+ const avgD=fs=>{const c=fs.filter(f=>f.status==='closed'&&f.closed&&f.opened);return c.length?c.reduce((s,f)=>s+(new Date(f.closed)-new Date(f.opened)),0)/c.length/864e5:0};
+ const byV=L.vehicles.map(v=>{const fs=FF.filter(f=>f.vid===v.id);return {v,n:fs.length,open:fs.filter(f=>f.status!=='closed').length,avg:avgD(fs),items:new Set(fs.map(f=>f.item).filter(Boolean)).size}}).filter(r=>r.n).sort((a,b)=>b.n-a.n||b.open-a.open);
+ const avg=avgD(FF);
+ const st=[['פתוחה',FF.filter(f=>f.status!=='closed'&&!f.sub).length,'s-open'],...Object.entries(SUB).map(([k,t])=>[t,FF.filter(f=>f.status!=='closed'&&f.sub===k).length,'s-'+k]),['סגורה',FF.filter(f=>f.status==='closed').length,'s-closed']];
+ const stTot=Math.max(FF.length,1);
+ const months={};FF.forEach(f=>{const k=(f.opened||'').slice(0,7);if(k)months[k]=(months[k]||0)+1});const mk=Object.keys(months).sort().slice(-12);const mmx=Math.max(...mk.map(k=>months[k]),1);
+ app.innerHTML=`<div class="seg" id="perSeg" style="margin-bottom:12px">${Object.entries(PER).map(([k,t])=>`<button data-p="${k}" class="${dashP===k?'on':''}">${t}</button>`).join('')}</div>
+ <div class="stat"><div><b>${FF.length}</b><span class="mut">סה״כ תקלות</span></div><div><b>${FF.filter(f=>f.status!=='closed').length}</b><span class="mut">פתוחות</span></div><div><b>${avg?avg.toFixed(1):'—'}</b><span class="mut">ימי טיפול בממוצע</span></div><div><b>${rec.length}</b><span class="mut">תקלות חוזרות</span></div></div>
+ ${FF.length?'':'<p class="empty">אין תקלות בתקופה הזו</p>'}
+ <div class="card"><b>מצב התקלות</b><div style="display:flex;height:22px;border-radius:6px;overflow:hidden;margin:10px 0 8px">${st.filter(x=>x[1]).map(([t,n,c])=>`<div class="${c}" style="width:${n/stTot*100}%"></div>`).join('')}</div>
+ <div class="row" style="gap:6px 14px">${st.map(([t,n,c])=>`<span style="display:inline-flex;align-items:center;gap:6px;font-size:14px"><i class="${c}" style="width:12px;height:12px;border-radius:3px;display:inline-block"></i><span>${t}</span> <b>${n}</b></span>`).join('')}</div></div>
  <div class="card warn"><b>תקלות חוזרות</b><p class="mut" style="margin:2px 0 8px">פריט או תקלה שהופיעו יותר מפעם אחת. אדום = ב־3 כלים או יותר, כלומר בעיה רוחבית.</p>
  ${rec.length?rec.slice(0,15).map(([kind,k,o])=>`<button class="seg-r" data-q="${esc(k)}" style="all:unset;display:block;cursor:pointer;padding:8px 0;border-top:1px solid var(--line);width:100%"><div class="row"><span class="grow"><b>${esc(k)}</b> <span class="mut">(${kind})</span></span><span class="pill ${o.v.size>=3?'s-open':'s-work'}">${o.v.size} כלים</span></div><div class="mut">${o.n} פעמים · ${o.s.size} עמדות · ${o.open} פתוחות</div></button>`).join(''):'<p class="mut">אין כרגע תקלות שחוזרות על עצמן. הכל חד פעמי.</p>'}</div>
+ <div class="card"><b>הכלים הבעייתיים ביותר</b><p class="mut" style="margin:2px 0 4px">לחיצה על כלי פותחת את כל התקלות שלו.</p>
+ ${byV.length?`<table style="width:100%;border-collapse:collapse;font-size:15px"><thead><tr class="mut" style="text-align:start"><th style="text-align:start;font-weight:400">כלי</th><th style="font-weight:400">תקלות</th><th style="font-weight:400">פתוחות</th><th style="font-weight:400">פריטים</th><th style="font-weight:400">ימי טיפול</th></tr></thead><tbody>${byV.slice(0,10).map(r=>`<tr data-vid="${esc(r.v.id)}" style="cursor:pointer;border-top:1px solid var(--line)"><td style="padding:8px 0"><b>צ' ${esc(r.v.name)}</b> ›</td><td style="text-align:center">${r.n}</td><td style="text-align:center">${r.open?`<span class="pill s-open">${r.open}</span>`:'0'}</td><td style="text-align:center">${r.items}</td><td style="text-align:center">${r.avg?r.avg.toFixed(1):'—'}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">אין נתונים</p>'}</div>
+ <div class="card"><b>פריטים שמתקלקלים הכי הרבה</b><p class="mut" style="margin:2px 0 0">לחיצה על פריט פותחת את הדוח שלו.</p>${items.length?bars(items,'data-part'):'<p class="mut">מלא "פריט תקול" כדי לראות</p>'}</div>
+ <div class="card"><b>לפי מק"ט</b><p class="mut" style="margin:2px 0 0">אותו פריט יכול להופיע בכמה מק"טים. לחיצה מציגה את התקלות.</p>${parts.length?bars(parts,'data-q',(k,o)=>o.items.size?`${k} (${[...o.items].slice(0,2).join(', ')})`:k):'<p class="mut">מלא "מק"ט" כדי לראות</p>'}</div>
  <div class="card"><b>דוח לפי חלק</b><p class="mut" style="margin:2px 0 8px">כל התקלות של חלק מסוים, באילו כלים ואילו סוגים.</p><div class="row"><input id="partQ" list="itl2" class="grow" style="width:auto" placeholder="למשל: CU"><datalist id="itl2">${L.items.map(x=>`<option value="${esc(x)}">`).join('')}</datalist><button class="btn" id="partGo">הצג</button></div></div>
- <div class="card"><b>פריטים שמתקלקלים הכי הרבה</b><p class="mut" style="margin:2px 0 0">לחיצה על פריט פותחת את הדוח שלו.</p>${items.length?bars(items,true):'<p class="mut">מלא "פריט תקול" כדי לראות</p>'}</div>
  <div class="card"><b>לפי סוג תקלה</b>${types.length?bars(types):'<p class="mut">מלא "סוג תקלה" כדי לראות</p>'}</div>
- <div class="card"><b>תקלות לפי כלי</b>${bars(byV)}</div>
  <div class="card"><b>תקלות לפי חודש</b><div style="display:flex;align-items:flex-end;gap:4px;height:120px;margin-top:10px">${mk.map(k=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%"><small>${months[k]}</small><div style="width:100%;background:var(--pri2);border-radius:4px 4px 0 0;height:${months[k]/mmx*85}%"></div><small class="mut">${k.slice(5)}/${k.slice(2,4)}</small></div>`).join('')}</div></div>
  <button class="btn full" id="rep">דוח כללי להדפסה / PDF</button>`;
  app.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{fq=b.dataset.q;fs_='all';tab('faults')});
+ app.querySelectorAll('[data-vid]').forEach(b=>b.onclick=()=>go({v:'vehicle',vid:b.dataset.vid}));
+ $('perSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{dashP=b.dataset.p;dash()});
  $('rep').onclick=()=>go({v:'rep'});
  app.querySelectorAll('[data-part]').forEach(b=>b.onclick=()=>go({v:'part',q:b.dataset.part}));
  $('partGo').onclick=()=>{const q=$('partQ').value.trim();if(q)go({v:'part',q})};
