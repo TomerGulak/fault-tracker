@@ -370,8 +370,8 @@ async function editVehicle(v){const n=await ask("צ' הרכב",'שמירה',v.na
 function settings(){
  chrome('הגדרות וגיבוי');
  const chips=(k)=>L[k].map((x,i)=>`<span class="chip">${esc(x)}<button data-del="${k}" data-i="${i}" aria-label="הסרה">✕</button></span>`).join('');
- app.innerHTML=`<div class="card"><b>גיבוי</b><p class="mut">כל הנתונים נשמרים רק בטלפון הזה. כדאי לגבות פעם בשבוע ולשמור את הקובץ ב"קבצים" או להעביר למחשב.</p>
- <div class="row"><button class="btn grow" id="bk">שמירת גיבוי</button><label class="btn sec grow" style="display:flex;align-items:center;justify-content:center;color:var(--ink);margin:0">שחזור מגיבוי<input type="file" id="rs" accept=".json,application/json" hidden></label></div>
+ app.innerHTML=`<div class="card"><b>גיבוי</b><p class="mut">כל הנתונים נשמרים רק בטלפון הזה. כדאי לגבות פעם בשבוע ולשמור את הקובץ ב"קבצים" או להעביר למחשב. אותו קובץ משמש להעברת כל הנתונים לטלפון אחר: פותחים שם את האפליקציה ובוחרים "ייבוא מקובץ".</p>
+ <div class="row"><button class="btn grow" id="bk">שמירת גיבוי</button><label class="btn sec grow" style="display:flex;align-items:center;justify-content:center;color:var(--ink);margin:0">ייבוא מקובץ<input type="file" id="rs" accept=".json,application/json" hidden></label></div>
  <p class="mut" id="lastBk">${L.lastBackup?'גיבוי אחרון: '+fmt(L.lastBackup):'עוד לא בוצע גיבוי'}</p></div>
  <div class="card"><b>ייצוא לאקסל</b><p class="mut">טבלה של כל התקלות (בלי תמונות), נפתחת באקסל.</p><button class="btn full" id="csv">ייצוא טבלה (CSV)</button></div>
  <div class="card"><label for="me" style="margin-top:0">השם שלי (ממולא אוטומטית ב"מי גילה" וב"מי טיפל")</label><div class="row"><input id="me" class="grow" value="${esc(L.me)}" style="width:auto"><button class="btn" id="saveMe">שמירה</button></div></div>
@@ -400,9 +400,12 @@ async function backup(){toast('מכין גיבוי…');const media=[];for(const
  const data=JSON.stringify({app:'fault-tracker',v:1,at:new Date().toISOString(),lists:L,faults:F,media});
  const d=nowLocal().slice(0,10);if(await share(new Blob([data],{type:'application/json'}),`גיבוי-תקלות-${d}.json`)){L.lastBackup=nowLocal();await saveL();if(cur.v==='settings')settings()}}
 async function restore(file){if(!file)return;try{const o=JSON.parse(await file.text());if(o.app!=='fault-tracker')throw 0;
- if(!await ask(`לשחזר ${o.faults.length} תקלות מהגיבוי? תקלות קיימות עם אותו מזהה יוחלפו.`,'שחזור'))return;
- for(const f of o.faults)await put('faults',f);for(const m of o.media){const r=await fetch(m.blob);await put('media',{...m,blob:await r.blob()})}
- const v=new Map(L.vehicles.map(x=>[x.id,x]));o.lists.vehicles.forEach(x=>v.set(x.id,x));L.vehicles=[...v.values()];L.items=[...new Set([...L.items,...o.lists.items])];for(const k of['locations','people'])L[k]=[...new Set([...L[k],...(o.lists[k]||[])])];L.types=[...new Set([...L.types,...o.lists.types])];await saveL();await load();toast('שוחזר ✓');settings()}catch(e){toast('קובץ גיבוי לא תקין')}}
+ if(!await ask(`לייבא ${o.faults.length} תקלות ו-${o.lists.vehicles.length} כלים מהקובץ? הם יתווספו למה שכבר יש באפליקציה, ושום דבר לא יימחק. כלי עם אותו צ' יאוחד.`,'ייבוא'))return;
+ // a vehicle with the same צ' that was added separately on another phone becomes one vehicle
+ const byName=new Map(L.vehicles.map(x=>[x.name.trim(),x.id])),remap={};
+ o.lists.vehicles=o.lists.vehicles.filter(x=>{const id=byName.get(x.name.trim());if(id&&id!==x.id){remap[x.id]=id;return false}return true});
+ for(const f of o.faults){if(remap[f.vid])f.vid=remap[f.vid];await put('faults',f)}for(const m of o.media){const r=await fetch(m.blob);await put('media',{...m,blob:await r.blob()})}
+ const v=new Map(L.vehicles.map(x=>[x.id,x]));o.lists.vehicles.forEach(x=>v.set(x.id,x));L.vehicles=[...v.values()];L.items=[...new Set([...L.items,...o.lists.items])];for(const k of['locations','people'])L[k]=[...new Set([...L[k],...(o.lists[k]||[])])];L.types=[...new Set([...L.types,...o.lists.types])];await saveL();await load();toast('יובא ✓');settings()}catch(e){toast('קובץ גיבוי לא תקין')}}
 async function csv(subset,title){const fsx=Array.isArray(subset)?subset:F;const cols=[["צ' רכב",f=>vName(f.vid)],['עמדה','station'],['תקלה','title'],['סוג','type'],['פריט','item'],['מסד','serial'],['מק"ט','part'],['פירוט','details'],['סטטוס',stLabel],['מיקום','location'],['גילה / בחן','foundBy'],['טיפל','fixedBy'],['מה בוצע','action'],['פירוט טיפול','actionDetails'],['מסד חדש','newSerial'],['נפתחה',f=>fmt(f.opened)],['נסגרה',f=>fmt(f.closed)],['מעקב',f=>f.follow?'כן':''],['הערות','notes']];
  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
  const txt='\ufeff'+[cols.map(c=>q(c[0])).join(','),...sortF(fsx.slice()).map(f=>cols.map(([,k])=>q(typeof k==='function'?k(f):f[k])).join(','))].join('\r\n');
