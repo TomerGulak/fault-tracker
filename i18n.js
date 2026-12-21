@@ -49,6 +49,7 @@ const EX={
 'קובץ גיבוי לא תקין':'Invalid backup file','יצירת PDF נכשלה':'PDF creation failed','בחר צ\' רכב':'Choose a vehicle number','פחות מיום':'less than a day','יום אחד':'1 day',
 'הדפדפן לא מאפשר שמירת נתונים כאן. פתח את הקישור ב-Safari והוסף למסך הבית.':'This browser does not allow saving data here. Open the link in Safari and add it to the Home Screen.',
 'תקלה':'Fault','חזרה':'Back','הסרה':'Remove',
+'בחירה מהרשימה':'Choose from list','מק"ט מולא לפי הפריט':'Part no. filled in from the item',
 'צבע האפליקציה':'App colour','ירוק זית':'Olive green','כחול נייבי':'Navy blue','אפור גרפיט':'Graphite grey','חום מדבר':'Desert brown','בורדו':'Burgundy','טורקיז':'Teal',
 '🎤 הכתבה':'🎤 Dictate','⏹ עצור':'⏹ Stop','הכתבה קולית':'Voice dictation','אין הרשאה למיקרופון':'No microphone permission','ההכתבה לא זמינה כאן':'Dictation is not available here','פריט או תקלה שהופיעו יותר מפעם אחת. אדום = נכשל 3 פעמים או יותר, או הופיע ב־3 כלים או יותר.':'Items or faults seen more than once. Red = failed 3+ times or seen in 3+ vehicles.',
 'תקופת הדוח':'Report period','חודש אחרון':'Last month','3 חודשים':'3 months','טווח תאריכים':'Date range','מתאריך':'From','עד תאריך':'To',

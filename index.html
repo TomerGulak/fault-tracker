@@ -72,6 +72,9 @@ dialog::backdrop{background:#0007}
 #lightbox.on{display:flex}#lightbox img,#lightbox video{max-width:100%;max-height:100%}
 #toast{position:fixed;bottom:calc(140px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 18px;border-radius:20px;z-index:30;display:none}
 .mic{float:inline-end;font:inherit;font-size:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:16px;padding:4px 12px;min-height:34px;cursor:pointer;margin-top:-6px}.mic.on{background:var(--red);color:#fff;border-color:var(--red)}
+.cb{position:relative}.cb input{padding-inline-end:48px}.cbb{position:absolute;inset-inline-end:2px;top:2px;bottom:2px;width:44px;border:0;background:none;color:var(--mut);font-size:20px;cursor:pointer}
+.cbl{position:absolute;z-index:8;inset-inline:0;top:calc(100% + 4px);max-height:240px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px #0003}
+.cbl button{display:block;width:100%;text-align:start;font:inherit;padding:12px 14px;min-height:44px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);cursor:pointer}.cbl button:last-child{border-bottom:0}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:4px 6px 4px 12px;margin:3px;font-size:14px}
 .chip button{background:none;border:0;color:var(--mut);font-size:16px;cursor:pointer;min-width:28px;min-height:28px}
 :focus-visible{outline:3px solid var(--amb);outline-offset:2px}
@@ -245,10 +248,10 @@ function form({id,vid,closing,copyOf}){
  <div class="card"><div class="g2"><div><label for="f_vid">צ' רכב *</label><select id="f_vid" required><option value="">בחר…</option>${L.vehicles.map(x=>`<option value="${esc(x.id)}" ${x.id===f.vid?'selected':''}>${esc(x.name)}</option>`).join('')}<option value="__new">+ כלי חדש…</option></select></div>
  <div><label for="f_station">מס' עמדה</label><input id="f_station" list="stl" value="${esc(f.station)}" inputmode="text"><datalist id="stl">${(v?.stations||[]).map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div></div>
  <label for="f_title">מה התקלה? (כותרת קצרה) *</label><input id="f_title" required value="${esc(f.title)}" placeholder="למשל: אין תנועה בציר הגובה">
- <label for="f_type">סוג תקלה</label><input id="f_type" list="tyl" value="${esc(f.type)}" placeholder="כתוב בחופשיות"><datalist id="tyl">${L.types.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
- <label for="f_location">מיקום (בסיס / אזור)</label><input id="f_location" list="lcl" value="${esc(f.location)}"><datalist id="lcl">${L.locations.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
- <div class="g2"><div><label for="f_foundBy">מי גילה / בחן</label><input id="f_foundBy" list="ppl" value="${esc(f.foundBy)}"></div><div><label for="f_fixedBy">מי טיפל</label><input id="f_fixedBy" list="ppl" value="${esc(f.fixedBy)}"></div></div><datalist id="ppl">${L.people.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></div>
- <div class="card"><label class="btn sec" style="display:flex;align-items:center;justify-content:center;color:var(--ink);margin:10px 0 0">📷 סרוק פלטה / מדבקה<input type="file" accept="image/*" capture="environment" hidden data-scan="old"></label><label for="f_item">פריט תקול</label><input id="f_item" list="itl" value="${esc(f.item)}"><datalist id="itl">${L.items.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
+ <label for="f_type">סוג תקלה</label><input id="f_type" value="${esc(f.type)}" placeholder="כתוב בחופשיות">
+ <label for="f_location">מיקום (בסיס / אזור)</label><input id="f_location" value="${esc(f.location)}">
+ <div class="g2"><div><label for="f_foundBy">מי גילה / בחן</label><input id="f_foundBy" value="${esc(f.foundBy)}"></div><div><label for="f_fixedBy">מי טיפל</label><input id="f_fixedBy" value="${esc(f.fixedBy)}"></div></div></div>
+ <div class="card"><label class="btn sec" style="display:flex;align-items:center;justify-content:center;color:var(--ink);margin:10px 0 0">📷 סרוק פלטה / מדבקה<input type="file" accept="image/*" capture="environment" hidden data-scan="old"></label><label for="f_item">פריט תקול</label><input id="f_item" value="${esc(f.item)}">
  <div class="g2"><div><label for="f_part">מק"ט</label><input id="f_part" value="${esc(f.part)}"></div><div><label for="f_serial">מסד פריט</label><input id="f_serial" value="${esc(f.serial)}"></div></div>
  <label for="f_rev">רוויזיה</label><input id="f_rev" value="${esc(f.rev)}">
  <label for="f_details">פירוט מלא של התקלה ${micBtn('f_details')}</label><textarea id="f_details">${esc(f.details)}</textarea>
@@ -266,6 +269,11 @@ function form({id,vid,closing,copyOf}){
  const newMedia=[];newMedia.removed=[];
  const redraw=()=>showMedia(f.id,$('md'),m=>{const i=newMedia.indexOf(m);if(i>=0)newMedia.splice(i,1);else newMedia.removed.push(m.id);redraw()},newMedia);
  redraw();
+ [['f_item','items'],['f_type','types'],['f_location','locations'],['f_foundBy','people'],['f_fixedBy','people']].forEach(([id,k])=>combo($(id),()=>L[k]));
+ // picking a known item fills in the part number it had last time (only if that field is empty or was filled this way)
+ $('f_item').addEventListener('change',()=>{const it=$('f_item').value.trim().toLowerCase();if(!it)return;const pn=$('f_part');if(pn.value&&pn.dataset.auto!=='1')return;
+  const last=F.filter(x=>(x.item||'').trim().toLowerCase()===it&&x.part).sort((a,b)=>(b.opened||'').localeCompare(a.opened||''))[0];if(last){pn.value=last.part;pn.dataset.auto='1';toast(I18N.tr('מק"ט מולא לפי הפריט'))}});
+ $('f_part').addEventListener('input',()=>delete $('f_part').dataset.auto);
  app.querySelectorAll('[data-scan]').forEach(inp=>inp.onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;
   const res=await scanPlate(file,inp.dataset.scan);if(!res)return;
   for(const [k,v] of Object.entries(res.vals))if(v&&$('f_'+k))$('f_'+k).value=v;
@@ -402,9 +410,9 @@ async function makePdf(el,title){
  }finally{host.remove()}
 }
 
-/* ---------- dictation (the phone's own speech recognition) ---------- */
+/* ---------- dictation: switched off, it froze the iPhone home-screen app; the keyboard's mic button does the same ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-const micBtn=id=>SR?`<button type="button" class="mic" data-mic="${id}" aria-label="הכתבה קולית">🎤 הכתבה</button>`:'';
+const micBtn=id=>false&&SR?`<button type="button" class="mic" data-mic="${id}" aria-label="הכתבה קולית">🎤 הכתבה</button>`:'';
 let rec=null;
 function dictate(btn){
  if(rec){rec.stop();return}
@@ -415,6 +423,20 @@ function dictate(btn){
  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed')toast('אין הרשאה למיקרופון');};
  rec.onend=()=>{rec=null;btn.classList.remove('on');btn.textContent='🎤 הכתבה';ta.dispatchEvent(new Event('input',{bubbles:true}))};
  try{rec.start()}catch(e){rec=null;btn.classList.remove('on');btn.textContent='🎤 הכתבה';toast('ההכתבה לא זמינה כאן')}
+}
+
+/* ---------- pick-or-type field: arrow opens the saved list, typing filters it, a new value is fine too ---------- */
+function combo(inp,getList){
+ const box=document.createElement('div');box.className='cb';inp.replaceWith(box);box.append(inp);
+ const btn=document.createElement('button');btn.type='button';btn.className='cbb';btn.setAttribute('aria-label','בחירה מהרשימה');btn.textContent='▾';box.append(btn);
+ const ul=document.createElement('div');ul.className='cbl';ul.hidden=true;box.append(ul);
+ const show=(all)=>{const q=all?'':inp.value.trim().toLowerCase();const xs=getList().filter(x=>!q||x.toLowerCase().includes(q)).slice(0,40);
+  ul.innerHTML='';if(!xs.length){ul.hidden=true;return}
+  xs.forEach(x=>{const o=document.createElement('button');o.type='button';o.textContent=x;o.onpointerdown=e=>e.preventDefault();o.onclick=()=>{inp.value=x;ul.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}))};ul.append(o)});ul.hidden=false};
+ btn.onpointerdown=e=>e.preventDefault();
+ btn.onclick=()=>{if(!ul.hidden){ul.hidden=true;return}show(true)};
+ inp.addEventListener('input',()=>{if(inp.value.trim())show(false);else ul.hidden=true});
+ inp.addEventListener('blur',()=>setTimeout(()=>{ul.hidden=true},150));
 }
 
 /* ---------- nameplate scan (text recognition runs on the phone) ---------- */
