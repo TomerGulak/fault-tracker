@@ -129,7 +129,9 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const nowLocal=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`};
-const fmt=s=>{if(!s)return'';const [d,t]=s.split('T');const [y,m,dd]=d.split('-');return `${dd}/${m}/${y.slice(2)}${t?' '+t.slice(0,5):''}`};
+const fmt=s=>{if(!s)return'';const [d]=s.split('T');const [y,m,dd]=d.split('-');return `${dd}/${m}/${y.slice(2)}`};
+// date fields show the day only; the stored time is kept when the day is unchanged, so faults on the same day stay in order
+const keepDate=(orig,val)=>!val?'':orig&&orig.slice(0,10)===val?orig:(val===nowLocal().slice(0,10)?nowLocal():val+'T12:00');
 const days=(a,b)=>{if(!a)return'';const d=Math.max(0,Math.floor((new Date(b||nowLocal())-new Date(a))/864e5));return d===0?'פחות מיום':d===1?'יום אחד':d+' ימים'};
 const pill=f=>`<span class="pill s-${f.status==='closed'?'closed':(f.sub||'open')}">${f.status==='closed'?'סגורה':(SUB[f.sub]||'פתוחה')}</span>`;
 const $=id=>document.getElementById(id);
@@ -261,7 +263,7 @@ function form({id,vid,closing,copyOf}){
  <label for="f_action">מה בוצע</label><select id="f_action">${opts(ACTIONS,f.action,'—')}</select>
  <label for="f_actionDetails">פירוט הטיפול ${micBtn('f_actionDetails')}</label><textarea id="f_actionDetails" placeholder="מה עשיתי, איך סידרתי">${esc(f.actionDetails)}</textarea>
  <label class="btn sec" style="display:flex;align-items:center;justify-content:center;color:var(--ink);margin:10px 0 0">📷 סרוק פלטה / מדבקה<input type="file" accept="image/*" capture="environment" hidden data-scan="new"></label><div class="g2"><div><label for="f_newSerial">מסד חלק חדש (אם הוחלף)</label><input id="f_newSerial" value="${esc(f.newSerial)}"></div><div><label for="f_newRev">רוויזיה חלק חדש</label><input id="f_newRev" value="${esc(f.newRev)}"></div></div>
- <div class="g2"><div><label for="f_opened">נפתחה</label><input type="datetime-local" id="f_opened" value="${esc(f.opened)}"></div><div><label for="f_closed">נסגרה</label><input type="datetime-local" id="f_closed" value="${esc(f.closed)}"></div></div>
+ <div class="g2"><div><label for="f_opened">נפתחה</label><input type="date" id="f_opened" value="${esc((f.opened||'').slice(0,10))}"></div><div><label for="f_closed">נסגרה</label><input type="date" id="f_closed" value="${esc((f.closed||'').slice(0,10))}"></div></div>
  <label style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:16px;margin-top:14px"><input type="checkbox" id="f_follow" ${f.follow?'checked':''} style="width:24px;min-height:24px"> דורשת מעקב</label>
  <label for="f_notes">הערות ${micBtn('f_notes')}</label><textarea id="f_notes">${esc(f.notes)}</textarea></div>
  <button class="btn full" type="submit">שמירה</button>${ex?'<button class="btn red full" type="button" id="delF">מחיקת תקלה</button>':''}
@@ -286,11 +288,12 @@ function form({id,vid,closing,copyOf}){
  const fillStation=()=>{const st=$('f_station'),vv=L.vehicles.find(x=>x.id===$('f_vid').value);if(st.value&&st.dataset.auto!=='1')return;const d=vStation(vv);st.value=d;st.dataset.auto=d?'1':''};
  $('f_station').addEventListener('input',()=>delete $('f_station').dataset.auto);
  if(!ex)fillStation();
- $('f_status').querySelectorAll('button').forEach(b=>b.onclick=()=>{f.status=b.dataset.k;$('f_status').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$('subWrap').hidden=f.status==='closed';if(f.status==='closed'){if(!$('f_closed').value)$('f_closed').value=nowLocal();$('f_follow').checked=false}});
+ $('f_status').querySelectorAll('button').forEach(b=>b.onclick=()=>{f.status=b.dataset.k;$('f_status').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$('subWrap').hidden=f.status==='closed';if(f.status==='closed'){if(!$('f_closed').value)$('f_closed').value=nowLocal().slice(0,10);$('f_follow').checked=false}});
  $('f_sub').querySelectorAll('button').forEach(b=>b.onclick=()=>{f.sub=b.dataset.k;$('f_sub').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))});
  if($('delF'))$('delF').onclick=async()=>{if(!await ask('למחוק את התקלה הזו לצמיתות?','מחיקה'))return;for(const m of await mediaOf(f.id))await del('media',m.id);await del('faults',f.id);F=F.filter(x=>x.id!==f.id);toast('נמחק');stack.pop();cur=stack.pop()||{v:'home'};render()};
  $('ff').onsubmit=async e=>{e.preventDefault();
-  for(const k of['vid','station','title','type','location','foundBy','fixedBy','item','serial','part','rev','details','action','actionDetails','newSerial','newRev','opened','closed','notes'])f[k]=$('f_'+k).value.trim();
+  for(const k of['vid','station','title','type','location','foundBy','fixedBy','item','serial','part','rev','details','action','actionDetails','newSerial','newRev','notes'])f[k]=$('f_'+k).value.trim();
+  f.opened=keepDate(ex?.opened||f.opened,$('f_opened').value)||nowLocal();f.closed=keepDate(ex?.closed||f.closed,$('f_closed').value);
   f.follow=f.status==='closed'?false:$('f_follow').checked;if(f.status!=='closed')f.closed='';else f.sub='';
   if(!f.vid||f.vid==='__new')return toast("בחר צ' רכב");
   // learn lists
@@ -325,18 +328,12 @@ function dash(){
  ${FF.length?'':'<p class="empty">אין תקלות בתקופה הזו</p>'}
  <div class="card"><b>מצב התקלות</b><div style="display:flex;height:22px;border-radius:6px;overflow:hidden;margin:10px 0 8px">${st.filter(x=>x[1]).map(([t,n,c])=>`<div class="${c}" style="width:${n/stTot*100}%"></div>`).join('')}</div>
  <div class="row" style="gap:6px 14px">${st.map(([t,n,c])=>`<span style="display:inline-flex;align-items:center;gap:6px;font-size:14px"><i class="${c}" style="width:12px;height:12px;border-radius:3px;display:inline-block"></i><span>${t}</span> <b>${n}</b></span>`).join('')}</div></div>
- <div class="card warn"><b>תקלות חוזרות</b><p class="mut" style="margin:2px 0 8px">פריט או תקלה שהופיעו יותר מפעם אחת. אדום = נכשל 3 פעמים או יותר, או הופיע ב־3 כלים או יותר.</p>
- ${rec.length?rec.slice(0,15).map(([kind,k,o])=>`<button class="seg-r" data-q="${esc(k)}" style="all:unset;display:block;cursor:pointer;padding:8px 0;border-top:1px solid var(--line);width:100%"><div class="row"><span class="grow"><b>${esc(k)}</b> <span class="mut">(${kind})</span></span><span class="pill ${o.n>=3||o.v.size>=3?'s-open':'s-work'}">${o.v.size} כלים</span></div><div class="mut">${o.n} פעמים · ${o.s.size} עמדות · ${o.open} פתוחות</div></button>`).join(''):'<p class="mut">אין כרגע תקלות שחוזרות על עצמן. הכל חד פעמי.</p>'}</div>
- <div class="card"><b>הכלים הבעייתיים ביותר</b><p class="mut" style="margin:2px 0 4px">לחיצה על כלי פותחת את כל התקלות שלו.</p>
- ${byV.length?`<table style="width:100%;border-collapse:collapse;font-size:15px"><thead><tr class="mut" style="text-align:start"><th style="text-align:start;font-weight:400">כלי</th><th style="font-weight:400">תקלות</th><th style="font-weight:400">פתוחות</th><th style="font-weight:400">פריטים</th><th style="font-weight:400">ימי טיפול</th></tr></thead><tbody>${byV.slice(0,10).map(r=>`<tr data-vid="${esc(r.v.id)}" style="cursor:pointer;border-top:1px solid var(--line)"><td style="padding:8px 0"><b>צ' ${esc(r.v.name)}</b> ›</td><td style="text-align:center">${r.n}</td><td style="text-align:center">${r.open?`<span class="pill s-open">${r.open}</span>`:'0'}</td><td style="text-align:center">${r.items}</td><td style="text-align:center">${r.avg?r.avg.toFixed(1):'—'}</td></tr>`).join('')}</tbody></table>`:'<p class="mut">אין נתונים</p>'}</div>
+ <div class="card warn"><b>תקלות חוזרות</b><p class="mut" style="margin:2px 0 8px">פריט או תקלה שהופיעו יותר מפעם אחת. אדום = נכשל 3 פעמים או יותר, או הופיע ב־3 כלים או יותר. לחיצה על פריט פותחת את הדוח שלו.</p>
+ ${rec.length?rec.slice(0,15).map(([kind,k,o])=>`<button class="seg-r" ${kind==='פריט'?'data-part':'data-q'}="${esc(k)}" style="all:unset;display:block;cursor:pointer;padding:8px 0;border-top:1px solid var(--line);width:100%"><div class="row"><span class="grow"><b>${esc(k)}</b> <span class="mut">(${kind})</span> ›</span><span class="pill ${o.n>=3||o.v.size>=3?'s-open':'s-work'}">${o.v.size} כלים</span></div><div class="mut">${o.n} פעמים · ${o.s.size} עמדות · ${o.open} פתוחות</div></button>`).join(''):'<p class="mut">אין כרגע תקלות שחוזרות על עצמן. הכל חד פעמי.</p>'}</div>
  <div class="card"><b>פריטים שמתקלקלים הכי הרבה</b><p class="mut" style="margin:2px 0 0">לחיצה על פריט פותחת את הדוח שלו.</p>${items.length?bars(items,'data-part'):'<p class="mut">מלא "פריט תקול" כדי לראות</p>'}</div>
- <div class="card"><b>לפי מק"ט</b><p class="mut" style="margin:2px 0 0">אותו פריט יכול להופיע בכמה מק"טים. לחיצה מציגה את התקלות.</p>${parts.length?bars(parts,'data-q',(k,o)=>o.items.size?`${k} (${[...o.items].slice(0,2).join(', ')})`:k):'<p class="mut">מלא "מק"ט" כדי לראות</p>'}</div>
  <div class="card"><b>דוח לפי חלק</b><p class="mut" style="margin:2px 0 8px">כל התקלות של חלק מסוים, באילו כלים ואילו סוגים.</p><div class="row"><input id="partQ" list="itl2" class="grow" style="width:auto" placeholder="למשל: CU"><datalist id="itl2">${L.items.map(x=>`<option value="${esc(x)}">`).join('')}</datalist><button class="btn" id="partGo">הצג</button></div></div>
- <div class="card"><b>לפי סוג תקלה</b>${types.length?bars(types):'<p class="mut">מלא "סוג תקלה" כדי לראות</p>'}</div>
- <div class="card"><b>תקלות לפי חודש</b><div style="display:flex;align-items:flex-end;gap:4px;height:120px;margin-top:10px">${mk.map(k=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%"><small>${months[k]}</small><div style="width:100%;background:var(--pri2);border-radius:4px 4px 0 0;height:${months[k]/mmx*85}%"></div><small class="mut">${k.slice(5)}/${k.slice(2,4)}</small></div>`).join('')}</div></div>
  <button class="btn full" id="rep">דוח כללי להדפסה / PDF</button>`;
  app.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{fq=b.dataset.q;fs_='all';tab('faults')});
- app.querySelectorAll('[data-vid]').forEach(b=>b.onclick=()=>go({v:'vehicle',vid:b.dataset.vid}));
  $('perSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{dashP=b.dataset.p;dash()});
  $('rep').onclick=()=>go({v:'rep'});
  app.querySelectorAll('[data-part]').forEach(b=>b.onclick=()=>go({v:'part',q:b.dataset.part}));
@@ -362,7 +359,7 @@ function part({q}){
  const mini=rows=>{const mx=Math.max(...rows.map(r=>r[1]),1);return `<div class="bars">${rows.map(([k,n])=>`<div class="r"><span>${esc(k)}</span><i style="width:${n/mx*100}%"></i><b>${n}</b></div>`).join('')}</div>`};
  app.innerHTML=`<div class="stat"><div><b>${fs.length}</b><span class="mut">תקלות</span></div><div><b>${fs.filter(f=>f.status!=='closed').length}</b><span class="mut">פתוחות</span></div><div><b>${byV.length}</b><span class="mut">כלים</span></div><div><b>${avgDays(fs)}</b><span class="mut">ימי טיפול בממוצע</span></div></div>
  ${fs.length?`<div class="card"><b>באילו כלים</b>${mini(byV)}</div>${byT.length?`<div class="card"><b>סוגי תקלות</b>${mini(byT)}</div>`:''}`:''}
- <button class="btn full" id="pr" style="margin:0 0 12px">דוח PDF לחלק הזה</button>
+ <button class="btn full" id="pr" style="margin:0 0 12px">הפקת דוח לחלק הזה (PDF / אקסל)</button>
  <h3>כל התקלות (${fs.length})</h3><div class="list">${fs.map(faultRow).join('')||'<p class="empty">לא נמצאו תקלות עם פריט כזה</p>'}</div>`;
  $('pr').onclick=()=>go({v:'rep',q});bindRows();
 }
@@ -497,7 +494,7 @@ async function deleteVehicle(id){const fs=F.filter(f=>f.vid===id);
  for(const f of fs){for(const m of await mediaOf(f.id))await del('media',m.id);await del('faults',f.id)}
  F=F.filter(f=>f.vid!==id);L.vehicles=L.vehicles.filter(v=>v.id!==id);await saveL();toast('הכלי נמחק');return true}
 async function editVehicle(v){const n=await ask("צ' הרכב",'שמירה',v.name);if(!n)return;v.name=n;const st=await ask("מס' עמדה של הכלי",'שמירה',vStation(v));if(st!==false){v.station=st;if(st&&!(v.stations||[]).includes(st))(v.stations=v.stations||[]).push(st)}await saveL();render()}
-function vStation(v){return v?(v.station||(v.stations||[])[0]||''):''}
+function vStation(v){if(!v)return'';if(v.station)return v.station;const last=F.filter(f=>f.vid===v.id&&f.station).sort((a,b)=>(b.opened||'').localeCompare(a.opened||''))[0];return last?.station||(v.stations||[])[0]||''}
 
 function settings(){
  chrome('הגדרות וגיבוי');
@@ -514,7 +511,7 @@ function settings(){
  <div class="card"><b>כלים</b>${L.vehicles.map(v=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><span class="grow">צ' ${esc(v.name)} <span class="mut">(${F.filter(f=>f.vid===v.id).length} תקלות)</span></span><button class="btn sec" data-ev="${esc(v.id)}">עריכה</button><button class="btn red" data-dv="${esc(v.id)}">✕</button></div>`).join('')||'<p class="mut">אין כלים</p>'}<button class="btn sec" id="av" style="margin-top:8px">+ כלי</button></div>
  <div class="card"><b>צבע האפליקציה</b><div class="seg" style="margin-top:8px" id="thSeg">${Object.entries(THEMES).map(([k,t])=>`<button data-t="${k}" class="${themeKey()===k?'on':''}" style="display:inline-flex;align-items:center;gap:8px"><i style="width:18px;height:18px;border-radius:50%;background:${t[1]};display:inline-block;border:2px solid ${t[3]}"></i>${t[0]}</button>`).join('')}</div></div>
  <div class="card"><b>שפה</b><div class="seg" style="margin-top:8px" id="langSeg"><button data-l="he" class="${I18N.lang()==='he'?'on':''}">עברית</button><button data-l="en" class="${I18N.lang()==='en'?'on':''}">English</button></div></div>
- <p class="mut" style="text-align:center">גרסה 1.0 · נוצר על ידי תומר גולאק<br>הנתונים לא יוצאים מהמכשיר</p>`;
+ <p class="mut" style="text-align:center">גרסה 1.0 · נוצר על ידי תומר גולאק<br>עדכון 21.12 · הנתונים לא יוצאים מהמכשיר</p>`;
  app.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{L[b.dataset.del].splice(+b.dataset.i,1);await saveL();settings()});
  app.querySelectorAll('[data-add]').forEach(b=>b.onclick=async()=>{const n=await ask('שם חדש','הוספה','');if(n&&!L[b.dataset.add].includes(n)){L[b.dataset.add].push(n);await saveL();settings()}});
  app.querySelectorAll('[data-ev]').forEach(b=>b.onclick=()=>editVehicle(L.vehicles.find(v=>v.id===b.dataset.ev)));
