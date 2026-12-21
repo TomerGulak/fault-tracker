@@ -325,8 +325,13 @@ function dash(){
 
 /* ---------- reports ---------- */
 const partMatch=(f,q)=>(f.item||'').toLowerCase().includes(q.toLowerCase());
-const repSet=o=>o.vid?F.filter(f=>f.vid===o.vid):o.q?F.filter(f=>partMatch(f,o.q)):F.slice();
+const inRange=(f,o)=>{const d=(f.opened||'').slice(0,10);return (!o.from||d>=o.from)&&(!o.to||d<=o.to)};
+const repSet=o=>(o.vid?F.filter(f=>f.vid===o.vid):o.q?F.filter(f=>partMatch(f,o.q)):F.slice()).filter(f=>inRange(f,o));
+const fmtD=d=>d?fmt(d):'';
+const rangeTxt=o=>o.from||o.to?`${fmtD(o.from)||'…'} – ${fmtD(o.to)||'היום'}`:'';
 const repTitle=o=>o.vid?`דוח תקלות – צ' ${vName(o.vid)}`:o.q?`דוח תקלות – ${o.q}`:'דוח תקלות כללי';
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const monthsAgo=n=>{const d=new Date();d.setMonth(d.getMonth()-n);return ymd(d)};
 const countBy=(fs,fn)=>{const m={};fs.forEach(f=>{const k=fn(f);if(k)m[k]=(m[k]||0)+1});return Object.entries(m).sort((a,b)=>b[1]-a[1])};
 const avgDays=fs=>{const c=fs.filter(f=>f.status==='closed'&&f.closed&&f.opened);return c.length?(c.reduce((s,f)=>s+(new Date(f.closed)-new Date(f.opened)),0)/c.length/864e5).toFixed(1):'—'};
 
@@ -346,7 +351,7 @@ async function buildReport(o){
  const fs=sortF(repSet(o));const el=document.createElement('div');el.className='rp';
  const byT=countBy(fs,f=>f.type),byI=countBy(fs,f=>f.item),byV=countBy(fs,f=>"צ' "+vName(f.vid));
  const list=(t,rows)=>rows.length?`<div class="rs"><b>${t}</b><div>${rows.slice(0,12).map(([k,n])=>`<span class="c">${esc(k)}: ${n}</span>`).join('')}</div></div>`:'';
- let h=`<div class="rh"><h1>${esc(repTitle(o))}</h1><p>הופק ${fmt(nowLocal())}</p></div>
+ let h=`<div class="rh"><h1>${esc(repTitle(o))}</h1>${rangeTxt(o)?`<p><b>תקופה: ${esc(rangeTxt(o))}</b></p>`:''}<p>הופק ${fmt(nowLocal())}</p></div>
  <div class="rk"><div><b>${fs.length}</b>תקלות</div><div><b>${fs.filter(f=>f.status!=='closed').length}</b>פתוחות</div><div><b>${fs.filter(f=>f.status==='closed').length}</b>סגורות</div><div><b>${avgDays(fs)}</b>ימי טיפול בממוצע</div></div>
  ${o.vid?'':list('לפי כלי',byV)}${o.q?'':list('לפי פריט',byI)}${list('לפי סוג תקלה',byT)}`;
  for(const f of fs){const ms=await mediaOf(f.id);const imgs=[];for(const m of ms)if(m.type.startsWith('image'))imgs.push(await b64(m.blob));const vids=ms.length-imgs.length;
@@ -362,10 +367,17 @@ async function repView(o){
  chrome('דוח',{back:true,fab:false});
  app.innerHTML='<p class="empty">מכין דוח…</p>';
  const {el,fs}=await buildReport(o);if(cur!==o)return;
- app.innerHTML=`<div class="row" style="margin-bottom:12px"><button class="btn grow" id="pdf">שמירת PDF</button><button class="btn sec grow" id="rcsv">טבלה לאקסל</button></div>`;
+ const per=!o.from&&!o.to?'all':o.per||'custom';
+ app.innerHTML=`<div class="card"><b>תקופת הדוח</b><div class="seg" id="rper" style="margin-top:8px">${[['1','חודש אחרון'],['3','3 חודשים'],['all','הכל'],['custom','טווח תאריכים']].map(([k,t])=>`<button data-k="${k}" class="${per===k?'on':''}">${t}</button>`).join('')}</div>
+ <div class="g2" id="rcust" ${per==='custom'?'':'hidden'}><div><label for="rfrom">מתאריך</label><input type="date" id="rfrom" value="${esc(o.from||'')}"></div><div><label for="rto">עד תאריך</label><input type="date" id="rto" value="${esc(o.to||'')}"></div></div>
+ <p class="mut" style="margin:8px 0 0">${fs.length} תקלות שנפתחו בתקופה</p></div>
+ <div class="row" style="margin-bottom:12px"><button class="btn grow" id="pdf">שמירת PDF</button><button class="btn sec grow" id="rcsv">טבלה לאקסל</button></div>`;
  const wrap=document.createElement('div');wrap.className='rpw';wrap.append(el);app.append(wrap);
- $('pdf').onclick=async()=>{const b=$('pdf');b.disabled=true;b.textContent='מכין PDF…';try{await makePdf(el,repTitle(o))}catch(e){console.error(e);toast('יצירת PDF נכשלה')}b.disabled=false;b.textContent='שמירת PDF'};
- $('rcsv').onclick=()=>csv(fs,repTitle(o));
+ $('pdf').onclick=async()=>{const b=$('pdf');b.disabled=true;b.textContent='מכין PDF…';try{await makePdf(el,repTitle(o)+(rangeTxt(o)?' '+rangeTxt(o).replace(/\//g,'.'):''))}catch(e){console.error(e);toast('יצירת PDF נכשלה')}b.disabled=false;b.textContent='שמירת PDF'};
+ $('rcsv').onclick=()=>csv(fs,repTitle(o)+(rangeTxt(o)?' '+rangeTxt(o).replace(/\//g,'.'):''));
+ const re=n=>{cur={...o,...n};render()};
+ $('rper').querySelectorAll('button').forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(k==='all')re({from:'',to:'',per:'all'});else if(k==='custom'){re({per:'custom',from:o.from||monthsAgo(1),to:o.to||ymd(new Date())})}else re({from:monthsAgo(+k),to:'',per:k})});
+ $('rfrom').onchange=e=>re({from:e.target.value,per:'custom'});$('rto').onchange=e=>re({to:e.target.value,per:'custom'});
 }
 let pdfLib;
 function loadPdfLib(){return pdfLib||(pdfLib=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='html2pdf.bundle.min.js';sc.onload=()=>res(window.html2pdf);sc.onerror=()=>{pdfLib=null;rej(new Error('lib'))};document.head.append(sc)}))}
