@@ -76,6 +76,7 @@ dialog::backdrop{background:#0007}
 .cbl{position:absolute;z-index:8;inset-inline:0;top:calc(100% + 4px);max-height:240px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px #0003}
 .cbl button{display:block;width:100%;text-align:start;font:inherit;padding:12px 14px;min-height:44px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);cursor:pointer}.cbl button:last-child{border-bottom:0}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:4px 6px 4px 12px;margin:3px;font-size:14px}
+button.chip{padding:6px 12px;color:var(--ink);cursor:pointer;margin:0;font:inherit;font-size:14px}
 .chip button{background:none;border:0;color:var(--mut);font-size:16px;cursor:pointer;min-width:28px;min-height:28px}
 :focus-visible{outline:3px solid var(--amb);outline-offset:2px}
 /* report */
@@ -446,40 +447,104 @@ function loadScript(src){return new Promise((res,rej)=>{const sc=document.create
 async function ocrWorker(prog){if(ocrW)return ocrW;if(!window.Tesseract)await loadScript('ocr/tesseract.min.js');
  const base=new URL('ocr/',location.href).href;
  ocrW=window.Tesseract.createWorker(['eng','heb'],1,{workerPath:base+'worker.min.js',corePath:base,langPath:base,gzip:true,cacheMethod:'none',workerBlobURL:false,logger:m=>prog(m)}).catch(e=>{ocrW=null;throw e});return ocrW}
-async function prepImage(file){const bmp=await createImageBitmap(file);const k=Math.min(1,2200/Math.max(bmp.width,bmp.height));
- const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';x.drawImage(bmp,0,0,c.width,c.height);return c}
+// the photo is cropped to the label, then enlarged so small print becomes readable
+function cropStep(file){return new Promise(async done=>{
+ let bmp;try{bmp=await createImageBitmap(file)}catch(e){console.error(e);return done(null)}
+ let rot=0;const d=$('dlg');d.onclose=null;d.returnValue='';
+ const W=Math.min(innerWidth-70,520);
+ d.innerHTML=`<p style="margin-top:0"><b>סמן את המדבקה</b><br><span class="mut">גרור אצבע סביב המדבקה בלבד. ככה הטקסט יוצא גדול וברור יותר.</span></p>
+ <canvas id="crC" style="touch-action:none;border-radius:8px;background:#000;display:block;margin:0 auto"></canvas>
+ <div class="row" style="margin-top:12px;gap:8px"><button class="btn sec" id="crR" type="button" style="flex:1">↻ סיבוב</button><button class="btn sec" id="crA" type="button" style="flex:1">כל התמונה</button></div><div class="row" style="margin-top:8px;gap:8px"><button class="btn" id="crG" type="button" style="flex:2">סריקה</button><button class="btn sec" id="crX" type="button" style="flex:1">ביטול</button></div>`;
+ const c=$('crC'),x=c.getContext('2d');let src,sel,drag=null;
+ const build=()=>{const sw=rot%180?bmp.height:bmp.width,sh=rot%180?bmp.width:bmp.height;src=document.createElement('canvas');src.width=sw;src.height=sh;const s=src.getContext('2d');s.translate(sw/2,sh/2);s.rotate(rot*Math.PI/180);s.drawImage(bmp,-bmp.width/2,-bmp.height/2);
+  const dw=Math.min(W,innerHeight*.5*sw/sh);c.style.width=Math.round(dw)+'px';c.width=Math.round(dw*2);c.height=Math.round(dw*sh/sw*2);sel={x:.04,y:.04,w:.92,h:.92};draw()};
+ const draw=()=>{x.drawImage(src,0,0,c.width,c.height);x.fillStyle='rgba(0,0,0,.55)';const X=sel.x*c.width,Y=sel.y*c.height,SW=sel.w*c.width,SH=sel.h*c.height;
+  x.fillRect(0,0,c.width,Y);x.fillRect(0,Y+SH,c.width,c.height-Y-SH);x.fillRect(0,Y,X,SH);x.fillRect(X+SW,Y,c.width-X-SW,SH);x.strokeStyle='#ffd400';x.lineWidth=5;x.strokeRect(X,Y,SW,SH)};
+ const pos=e=>{const b=c.getBoundingClientRect();return{x:Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),y:Math.min(1,Math.max(0,(e.clientY-b.top)/b.height))}};
+ c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);drag=pos(e)});
+ c.addEventListener('pointermove',e=>{if(!drag)return;const p=pos(e);const w=Math.abs(p.x-drag.x),h=Math.abs(p.y-drag.y);if(w<.03||h<.03)return;sel={x:Math.min(p.x,drag.x),y:Math.min(p.y,drag.y),w,h};draw()});
+ c.addEventListener('pointerup',()=>drag=null);
+ $('crR').onclick=()=>{rot=(rot+90)%360;build()};$('crA').onclick=()=>{sel={x:0,y:0,w:1,h:1};draw()};
+ $('crX').onclick=()=>{d.close();done(null)};
+ $('crG').onclick=()=>{const sx=sel.x*src.width,sy=sel.y*src.height,sw=sel.w*src.width,sh=sel.h*src.height;
+  const k=Math.min(3,2400/Math.max(sw,sh),Math.max(1,1800/Math.max(sw,sh)));const o=document.createElement('canvas');o.width=Math.round(sw*k);o.height=Math.round(sh*k);
+  const ox=o.getContext('2d');ox.imageSmoothingQuality='high';ox.drawImage(src,sx,sy,sw,sh,0,0,o.width,o.height);done(o)};
+ d.showModal();build();
+})}
+// cleans up the picture before reading it: evens out glare and shadow, then sharpens the contrast.
+// kinds: 'flat' (grey), 'bw' (black and white), 'inv' (for light letters on a dark plate)
+function variant(cv,kind){const W=cv.width,H=cv.height,o=document.createElement('canvas');o.width=W;o.height=H;const x=o.getContext('2d',{willReadFrequently:true});
+ x.filter=kind==='inv'?'grayscale(1) invert(1)':'grayscale(1)';x.drawImage(cv,0,0);x.filter='none';
+ const s=document.createElement('canvas'),k=8;s.width=Math.max(1,Math.round(W/k));s.height=Math.max(1,Math.round(H/k));const sx=s.getContext('2d',{willReadFrequently:true});
+ sx.filter=`blur(${Math.max(4,Math.round(Math.max(W,H)/15/k))}px)`;sx.drawImage(o,0,0,s.width,s.height);// the lighting, without the letters
+ const bg=document.createElement('canvas');bg.width=W;bg.height=H;const bx=bg.getContext('2d',{willReadFrequently:true});bx.drawImage(s,0,0,W,H);
+ const im=x.getImageData(0,0,W,H),p=im.data,b=bx.getImageData(0,0,W,H).data,n=W*H,v=new Float32Array(n),hist=new Uint32Array(256);
+ for(let i=0;i<n;i++){const r=Math.min(1.2,p[i*4]/Math.max(8,b[i*4]));v[i]=r;hist[Math.min(255,Math.round(r/1.2*255))]++}
+ let lo=0,acc=0;while(lo<255&&(acc+=hist[lo])<n*.02)lo++;let hi=255;acc=0;while(hi>lo+1&&(acc+=hist[hi])<n*.3)hi--;// stretch so letters are black and the label white
+ const L=lo/255*1.2,R=Math.max(L+.05,hi/255*1.2);const g=new Uint8Array(n);
+ for(let i=0;i<n;i++)g[i]=Math.max(0,Math.min(255,Math.round((v[i]-L)/(R-L)*255)));
+ let t=255;if(kind!=='flat'){const h=new Uint32Array(256);for(let i=0;i<n;i++)h[g[i]]++;let sum=0;for(let i=0;i<256;i++)sum+=i*h[i];let sB=0,wB=0,best=0;t=128;// Otsu threshold
+  for(let i=0;i<256;i++){wB+=h[i];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=i*h[i];const mB=sB/wB,mF=(sum-sB)/wF,bt=wB*wF*(mB-mF)**2;if(bt>best){best=bt;t=i}}}
+ for(let i=0;i<n;i++){const q=kind==='flat'?g[i]:(g[i]>t?255:0);p[i*4]=p[i*4+1]=p[i*4+2]=q}x.putImageData(im,0,0);return o}
 const fixCode=v=>v.replace(/[|]/g,'1').replace(/\s+/g,'').replace(/[.,;:]+$/,'').toUpperCase();
-const MINCONF=75; // below this the value is left empty so nothing wrong gets filled in by mistake
+// a number the reader split in two ("447 1-2208-03") is joined back; a following word with no digit ends it
+const joinCode=v=>{const t=v.trim().split(/\s+/);let o=t[0];for(let i=1;i<t.length&&i<3;i++){if(!/\d/.test(o)||!/\d/.test(t[i])||!/^[A-Z0-9\-\/.]+$/.test(t[i]))break;o+=t[i]}return fixCode(o)};
+const cleanName=v=>v.trim().replace(/\s+/g,' ').replace(/(\s+[^\sA-Zא-ת]{1,2}|\s+\S)+$/,'').trim();
+const MINCONF=75; // below this the value is not filled in, only offered as a suggestion
 function parsePlate(data){
- let lines=[];(data.blocks||[]).forEach(b=>(b.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>lines.push({t:l.text.replace(/[\u200e\u200f\u202a-\u202e]/g,'').trim(),w:(l.words||[]).map(w=>({t:w.text.toUpperCase().replace(/[^A-Z0-9]/g,''),c:w.confidence}))}))));
- if(!lines.length)lines=data.text.replace(/[\u200e\u200f\u202a-\u202e]/g,'').split(/\n/).map(t=>({t:t.trim(),w:[]}));lines=lines.filter(l=>l.t);
- const unsure=[];
- const grab=(key,re,clean=fixCode)=>{for(const l of lines){const m=l.t.toUpperCase().match(re);if(!m||!m[m.length-1])continue;const v=clean(m[m.length-1]),vk=v.replace(/[^A-Z0-9]/g,'');
-   const ws=l.w.filter(w=>w.t&&vk.includes(w.t)&&w.t.length>=Math.min(2,vk.length));const conf=ws.length?Math.min(...ws.map(w=>w.c)):100;
-   if(conf<MINCONF){unsure.push(key);return ''}return v}return ''};
- const part=grab('part',/(?:P\s*\/\s*N|\bPN\b|PART\s*(?:NO|NUMBER|N[O0]\.?|#)|CAT(?:ALOG)?\s*NO|מק["״'׳]?ט)\s*[:.#=\-]?\s*([A-Z0-9][A-Z0-9\-\/.]{2,})/);
- const serial=grab('serial',/(?:S\s*\/\s*N|\bSN\b|SER(?:IAL)?\.?\s*(?:NO|NUMBER|N[O0]\.?|#)?|מסד|מס["'׳]?\s*סידורי|מספר\s*סידורי)\s*[:.#=\-]?\s*([A-Z0-9][A-Z0-9\-\/.]{1,})/);
- const rev=grab('rev',/(?:\bREV(?:ISION)?\b\.?|רוויזיה|רביזיה|מהדורה)\s*[:.#=\-]?\s*([A-Z0-9]{1,4})\b/);
- let name=grab('item',/(?:DESC(?:RIPTION)?|NOMENCLATURE|NAME|ITEM|תיאור|שם\s*(?:הפריט|פריט)?)\s*[:.#=\-]?\s*([A-Zא-ת][A-Zא-ת0-9 \-\/."]{2,})/,v=>v.trim().replace(/\s+/g,' '));
- if(!name&&!unsure.includes('item')){// many plates print the name, unlabelled, just above the part number
+ let lines=[];(data.blocks||[]).forEach(b=>(b.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>lines.push({t:l.text.replace(/[\u200e\u200f\u202a-\u202e]/g,'').trim(),w:(l.words||[]).map(w=>({t:w.text.toUpperCase().replace(/[^A-Z0-9]/g,''),raw:w.text.replace(/[\u200e\u200f\u202a-\u202e]/g,''),c:w.confidence}))}))));
+ if(!lines.length)lines=(data.text||'').replace(/[\u200e\u200f\u202a-\u202e]/g,'').split(/\n/).map(t=>({t:t.trim(),w:[]}));lines=lines.filter(l=>l.t);
+ const res={};
+ const grab=(key,re,clean=fixCode,next=true)=>{for(let n=0;n<lines.length;n++){const l=lines[n];const U=l.t.toUpperCase();let m=U.match(re),src=l;
+   // label alone on its line, value on the line below
+   if((!m||!m[m.length-1])&&next&&n+1<lines.length){const lab=re.source.split(')\\s*')[0]+')\\s*[:.#=\\-]?\\s*$';try{if(new RegExp(lab).test(U)){const m2=(' '+lines[n+1].t.toUpperCase()).match(/([A-Z0-9][A-Z0-9\-\/.]{1,})/);if(m2){m=[m2[0],m2[1]];src=lines[n+1]}}}catch(e){}}
+   if(!m||!m[m.length-1])continue;const v=clean(m[m.length-1]),vk=v.replace(/[^A-Z0-9]/g,'');if(!v||(key==='part'||key==='serial')&&(!/\d/.test(v)||/^(S|P)\/?N/.test(v)))continue;
+   const ws=src.w.filter(w=>w.t&&vk.includes(w.t)&&w.t.length>=Math.min(2,vk.length));const conf=ws.length?Math.min(...ws.map(w=>w.c)):60;
+   res[key]={v,c:key==='rev'&&/^[0-9]$/.test(v)&&conf<90?Math.min(conf,MINCONF-1):conf};return}};// a lone digit revision is often a misread letter (8/B, 6/C)
+ grab('part',/(?:P\s*\/\s*N|\bPN\b|P\/NO|PART\s*(?:NO|NUMBER|N[O0]\.?|#)|CAT(?:ALOG)?\s*NO|NSN|מק["״'׳]?ט)\s*[:.#=\-]?\s*([A-Z0-9][A-Z0-9\-\/.]{2,}(?:\s+[A-Z0-9\-\/.]+){0,2})/,joinCode);
+ grab('serial',/(?:[S5$O0]\s*\/\s*N|\bSN\b|S\/NO|SER(?:IAL)?\.?\s*(?:NO|NUMBER|N[O0]\.?|#)?|מסד|מס["'׳]?\s*סידורי|מספר\s*סידורי)\s*[:.#=\-]?\s*([A-Z0-9][A-Z0-9\-\/.]{1,}(?:\s+[A-Z0-9\-\/.]+){0,2})/,joinCode);
+ grab('rev',/(?:\bREV(?:ISION)?\b\.?|רוויזיה|רביזיה|מהדורה)\s*[:.#=\-]?\s*([A-Z0-9]{1,4})\b/);
+ grab('item',/(?:DESC(?:RIPTION)?|NOMENCLATURE|NAME|ITEM|תיאור|שם\s*(?:הפריט|פריט)?)\s*[:.#=\-]?\s*([A-Zא-ת][A-Zא-ת0-9 \-\/."]{2,})/,cleanName,false);
+ if(!res.item){// many plates print the name, unlabelled, just above the part number
   const k=lines.findIndex(l=>/(P\s*\/\s*N|\bPN\b|PART\s*N|מק["״'׳]?ט)/i.test(l.t));
   for(let x=k-1;x>=0&&x>=k-2;x--){const t=lines[x].t.replace(/[^A-Za-zא-ת0-9 \-\/]/g,'').trim();const letters=(t.match(/[A-Za-zא-ת]/g)||[]).length;
-   if(t.length>=4&&t.length<=40&&letters/t.length>.75&&!/[:]/.test(lines[x].t)){const conf=lines[x].w.length?Math.min(...lines[x].w.filter(w=>w.t).map(w=>w.c)):100;if(conf>=MINCONF)name=t.toUpperCase().replace(/\s+/g,' ');break}}}
- return {part,serial,rev,name,unsure,lines:lines.map(l=>l.t)};
+   if(t.length>=4&&t.length<=40&&letters/t.length>.75&&!/[:]/.test(lines[x].t)){const ws=lines[x].w.filter(w=>w.t);res.item={v:cleanName(t.toUpperCase()),c:ws.length?Math.min(...ws.map(w=>w.c)):60};break}}}
+ const words=[];lines.forEach(l=>(l.w.length?l.w.map(w=>w.raw):l.t.split(/\s+/)).forEach(w=>{w=w.replace(/^[^A-Za-z0-9א-ת]+|[^A-Za-z0-9א-ת]+$/g,'');if(w.length>=1&&/[A-Za-z0-9א-ת]/.test(w))words.push(w)}));
+ return {res,lines:lines.map(l=>l.t),words,score:Object.values(res).reduce((s,r)=>s+r.c,0)};
 }
 function scanPlate(file,which){return new Promise(async done=>{
+ const cv=await cropStep(file);if(!cv)return done(null);
  const d=$('dlg');d.onclose=null;d.returnValue='';d.innerHTML=`<p style="margin-top:0"><b>סורק את הפלטה…</b></p><p class="mut" id="scP">מכין זיהוי טקסט (בפעם הראשונה זה לוקח קצת יותר)</p><div style="height:8px;background:var(--line);border-radius:4px;overflow:hidden"><div id="scB" style="height:100%;width:5%;background:var(--pri2)"></div></div><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="scX">ביטול</button></div>`;
- let cancelled=false;$('scX').onclick=()=>{cancelled=true;d.close();done(null)};d.showModal();
- const prog=m=>{if(m.status==='recognizing text'&&$('scB')){$('scB').style.width=(20+m.progress*80)+'%';$('scP').textContent='מזהה טקסט…'}};
- let r;try{const w=await ocrWorker(prog);if(cancelled)return;$('scB').style.width='20%';const img=await prepImage(file);r=parsePlate((await w.recognize(img)).data)}
+ let cancelled=false;$('scX').onclick=()=>{cancelled=true;d.close();done(null)};if(!d.open)d.showModal();
+ const need=which==='new'?['serial','rev']:['part','serial','rev','item'];
+ let pass=0;const PASSES=[['flat','6'],['inv','6'],['bw','6'],['flat','11']];
+ const prog=m=>{if(m.status==='recognizing text'&&$('scB')){$('scB').style.width=(10+(pass+m.progress)*90/PASSES.length)+'%';$('scP').textContent=pass?I18N.tr('מנסה שוב בדרך אחרת…')+` (${pass+1}/${PASSES.length})`:I18N.tr('מזהה טקסט…')}};
+ const best={},cand={},words=[],seen=new Set();let lines=[];
+ // each attempt votes; a value two attempts read differently, both confidently, counts as unsure
+ const pick=()=>{for(const [k,cs] of Object.entries(cand)){const tot={};cs.forEach(c=>tot[c.v]=(tot[c.v]||0)+c.c);const v=Object.keys(tot).sort((a,b)=>tot[b]-tot[a])[0];
+  const c=Math.max(...cs.filter(x=>x.v===v).map(x=>x.c)),rival=cs.some(x=>x.v!==v&&x.c>=MINCONF);best[k]={v,c:rival?Math.min(c,MINCONF-1):c}}};
+ try{const w=await ocrWorker(prog);if(cancelled)return;
+  for(pass=0;pass<PASSES.length;pass++){const [kind,psm]=PASSES[pass];await w.setParameters({tessedit_pageseg_mode:psm});
+   const r=parsePlate((await w.recognize(variant(cv,kind))).data);if(cancelled)return;
+   for(const [k,v] of Object.entries(r.res))(cand[k]=cand[k]||[]).push(v);pick();
+   if(!lines.length||r.lines.length>lines.length)lines=r.lines;r.words.forEach(x=>{if(!seen.has(x.toUpperCase())){seen.add(x.toUpperCase());words.push(x)}});
+   if(need.filter(k=>k!=='item'&&k!=='rev').every(k=>best[k]&&best[k].c>=MINCONF))break}
+  await w.setParameters({tessedit_pageseg_mode:'3'})}
  catch(e){console.error(e);if(cancelled)return;d.innerHTML=`<p style="margin-top:0">הסריקה לא הצליחה. אם זו הפעם הראשונה, צריך קליטה כדי להכין את זיהוי הטקסט.</p><div class="row" style="justify-content:flex-end"><button class="btn" id="scX">סגירה</button></div>`;$('scX').onclick=()=>{d.close();done(null)};return}
  if(cancelled)return;
- const F2=which==='new'?[['newSerial','מסד חלק חדש',r.serial],['newRev','רוויזיה חלק חדש',r.rev]]:[['part','מק"ט',r.part],['serial','מסד',r.serial],['rev','רוויזיה',r.rev],['item','שם הפריט',r.name]];
- d.innerHTML=`<form method="dialog"><p style="margin-top:0"><b>מה שזוהה</b><br><span class="mut">בדוק ותקן לפני המילוי. אפשר גם להעתיק מהטקסט שזוהה למטה.</span></p>
- ${F2.map(([k,l,v])=>`<label for="sc_${k}">${l}</label><input id="sc_${k}" value="${esc(v)}" autocapitalize="characters" placeholder="${r.unsure.includes(k.replace(/^new(.)/,(_,c)=>c.toLowerCase()))?'לא זוהה בוודאות, השלם ידנית':'לא נמצא'}">`).join('')}
- <details style="margin-top:10px"><summary class="mut">כל הטקסט שזוהה</summary><pre style="white-space:pre-wrap;font-size:13px;direction:ltr;text-align:left">${esc(r.lines.join('\n'))}</pre></details>
- <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="scKeep" checked style="width:22px;min-height:22px"> לצרף את התמונה לתיעוד</label>
+ const val=k=>best[k]&&best[k].c>=MINCONF?best[k].v:'',sug=k=>best[k]&&best[k].c<MINCONF?best[k].v:'';
+ const F2=which==='new'?[['newSerial','מסד חלק חדש','serial'],['newRev','רוויזיה חלק חדש','rev']]:[['part','מק"ט','part'],['serial','מסד','serial'],['rev','רוויזיה','rev'],['item','שם הפריט','item']];
+ d.innerHTML=`<form method="dialog"><p style="margin-top:0"><b>מה שזוהה</b><br><span class="mut">בדוק ותקן לפני המילוי. כדי להשלים שדה: לחץ עליו ואז על המילה הנכונה מהרשימה למטה.</span></p>
+ ${F2.map(([k,l,s])=>`<label for="sc_${k}">${l}</label><input id="sc_${k}" class="scF" value="${esc(val(s))}" autocapitalize="characters" placeholder="לא נמצא">${sug(s)?`<div style="margin-top:4px"><button type="button" class="chip scS" data-for="sc_${k}" data-v="${esc(sug(s))}">אולי: <span dir="ltr">${esc(sug(s))}</span></button></div>`:''}`).join('')}
+ ${words.length?`<p class="mut" style="margin:12px 0 6px">מילים שזוהו בתמונה (לחיצה מכניסה לשדה המסומן):</p><div id="scW" style="display:flex;flex-wrap:wrap;gap:6px;max-height:170px;overflow:auto">${words.slice(0,80).map(w=>`<button type="button" class="chip" dir="auto" data-v="${esc(w)}">${esc(w)}</button>`).join('')}</div>`:`<p class="mut">לא זוהה טקסט. נסה לצלם מקרוב, ישר מול המדבקה ועם אור טוב.</p>`}
+ <label style="display:flex;gap:10px;align-items:center;color:var(--ink);margin-top:10px"><input type="checkbox" id="scKeep" checked style="width:22px;min-height:22px"> לצרף את התמונה לתיעוד</label>
  <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" value="0">ביטול</button><button class="btn" value="1">מילוי</button></div></form>`;
+ let target=[...d.querySelectorAll('.scF')].find(i=>!i.value)||d.querySelector('.scF');
+ const mark=()=>d.querySelectorAll('.scF').forEach(i=>i.style.outline=i===target?'2px solid var(--pri2)':'');mark();
+ d.querySelectorAll('.scF').forEach(i=>i.addEventListener('focus',()=>{target=i;mark()}));
+ d.querySelectorAll('.scS').forEach(b=>b.onclick=()=>{$(b.dataset.for).value=b.dataset.v;b.remove()});
+ d.querySelectorAll('#scW .chip').forEach(b=>b.onclick=()=>{if(!target)return;const v=b.dataset.v;
+  target.value=target.id==='sc_item'&&target.value?target.value+' '+v:v;const all=[...d.querySelectorAll('.scF')];if(target.id!=='sc_item'){const nx=all.find(i=>!i.value);if(nx)target=nx}mark()});
  d.onclose=()=>{d.onclose=null;if(d.returnValue!=='1')return done(null);const vals={};F2.forEach(([k])=>vals[k]=$('sc_'+k).value.trim());done({vals,keep:$('scKeep').checked})};
 })}
 
@@ -511,7 +576,7 @@ function settings(){
  <div class="card"><b>כלים</b>${L.vehicles.map(v=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><span class="grow">צ' ${esc(v.name)} <span class="mut">(${F.filter(f=>f.vid===v.id).length} תקלות)</span></span><button class="btn sec" data-ev="${esc(v.id)}">עריכה</button><button class="btn red" data-dv="${esc(v.id)}">✕</button></div>`).join('')||'<p class="mut">אין כלים</p>'}<button class="btn sec" id="av" style="margin-top:8px">+ כלי</button></div>
  <div class="card"><b>צבע האפליקציה</b><div class="seg" style="margin-top:8px" id="thSeg">${Object.entries(THEMES).map(([k,t])=>`<button data-t="${k}" class="${themeKey()===k?'on':''}" style="display:inline-flex;align-items:center;gap:8px"><i style="width:18px;height:18px;border-radius:50%;background:${t[1]};display:inline-block;border:2px solid ${t[3]}"></i>${t[0]}</button>`).join('')}</div></div>
  <div class="card"><b>שפה</b><div class="seg" style="margin-top:8px" id="langSeg"><button data-l="he" class="${I18N.lang()==='he'?'on':''}">עברית</button><button data-l="en" class="${I18N.lang()==='en'?'on':''}">English</button></div></div>
- <p class="mut" style="text-align:center">גרסה 1.0 · נוצר על ידי תומר גולאק<br>עדכון 21.12 · הנתונים לא יוצאים מהמכשיר</p>`;
+ <p class="mut" style="text-align:center">גרסה 1.0 · נוצר על ידי תומר גולאק<br>עדכון 22.12 · הנתונים לא יוצאים מהמכשיר</p>`;
  app.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{L[b.dataset.del].splice(+b.dataset.i,1);await saveL();settings()});
  app.querySelectorAll('[data-add]').forEach(b=>b.onclick=async()=>{const n=await ask('שם חדש','הוספה','');if(n&&!L[b.dataset.add].includes(n)){L[b.dataset.add].push(n);await saveL();settings()}});
  app.querySelectorAll('[data-ev]').forEach(b=>b.onclick=()=>editVehicle(L.vehicles.find(v=>v.id===b.dataset.ev)));
