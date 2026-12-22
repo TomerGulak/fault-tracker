@@ -37,7 +37,7 @@ const EX={
 'מה שזוהה':'What was recognised','בדוק ותקן לפני המילוי. אפשר גם להעתיק מהטקסט שזוהה למטה.':'Check and correct before filling in. You can also copy from the recognised text below.',
 'מסד':'Serial','שם הפריט':'Item name','כל הטקסט שזוהה':'All recognised text','לצרף את התמונה לתיעוד':'Attach the photo to documentation','מילוי':'Fill in',
 'סמן את המדבקה':'Mark the label','גרור אצבע סביב המדבקה בלבד. ככה הטקסט יוצא גדול וברור יותר.':'Drag a finger around the label only. That makes the text bigger and clearer.',
-'↻ סיבוב':'↻ Rotate','כל התמונה':'Whole photo','סריקה':'Scan','מנסה שוב בדרך אחרת…':'Trying again another way…','אולי:':'Maybe:',
+'↻ סיבוב':'↻ Rotate','כל התמונה':'Whole photo','סריקה':'Scan','מנסה שוב בדרך אחרת…':'Trying again another way…','אולי:':'Maybe:','קורא את המספרים מקרוב…':'Reading the numbers up close…','מספר שנכתב ביד לא תמיד נקרא. אפשר לסרוק שוב ולסמן רק את השורה שלו. שדות שכבר מילאת לא יימחקו.':'Hand-marked numbers are not always read. You can scan again and mark just that line. Fields you already filled stay as they are.',
 'בדוק ותקן לפני המילוי. כדי להשלים שדה: לחץ עליו ואז על המילה הנכונה מהרשימה למטה.':'Check and correct before filling in. To complete a field, tap it and then the right word from the list below.',
 'מילים שזוהו בתמונה (לחיצה מכניסה לשדה המסומן):':'Words found in the photo (tap to put into the marked field):',
 'לא זוהה טקסט. נסה לצלם מקרוב, ישר מול המדבקה ועם אור טוב.':'No text found. Try a close-up, straight on to the label, in good light.',

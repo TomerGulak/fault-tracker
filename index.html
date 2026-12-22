@@ -472,9 +472,9 @@ function cropStep(file){return new Promise(async done=>{
  d.showModal();build();
 })}
 // cleans up the picture before reading it: evens out glare and shadow, then sharpens the contrast.
-// kinds: 'flat' (grey), 'bw' (black and white), 'inv' (for light letters on a dark plate)
-function variant(cv,kind){const W=cv.width,H=cv.height,o=document.createElement('canvas');o.width=W;o.height=H;const x=o.getContext('2d',{willReadFrequently:true});
- x.filter=kind==='inv'?'grayscale(1) invert(1)':'grayscale(1)';x.drawImage(cv,0,0);x.filter='none';
+// options: inv (light letters on a dark plate), bw (pure black and white), clean (wipe scratches thinner than this many pixels)
+function variant(cv,{inv,bw,clean}={}){const W=cv.width,H=cv.height,o=document.createElement('canvas');o.width=W;o.height=H;const x=o.getContext('2d',{willReadFrequently:true});
+ x.filter=inv?'grayscale(1) invert(1)':'grayscale(1)';x.drawImage(cv,0,0);x.filter='none';
  const s=document.createElement('canvas'),k=8;s.width=Math.max(1,Math.round(W/k));s.height=Math.max(1,Math.round(H/k));const sx=s.getContext('2d',{willReadFrequently:true});
  sx.filter=`blur(${Math.max(4,Math.round(Math.max(W,H)/15/k))}px)`;sx.drawImage(o,0,0,s.width,s.height);// the lighting, without the letters
  const bg=document.createElement('canvas');bg.width=W;bg.height=H;const bx=bg.getContext('2d',{willReadFrequently:true});bx.drawImage(s,0,0,W,H);
@@ -483,22 +483,28 @@ function variant(cv,kind){const W=cv.width,H=cv.height,o=document.createElement(
  let lo=0,acc=0;while(lo<255&&(acc+=hist[lo])<n*.02)lo++;let hi=255;acc=0;while(hi>lo+1&&(acc+=hist[hi])<n*.3)hi--;// stretch so letters are black and the label white
  const L=lo/255*1.2,R=Math.max(L+.05,hi/255*1.2);const g=new Uint8Array(n);
  for(let i=0;i<n;i++)g[i]=Math.max(0,Math.min(255,Math.round((v[i]-L)/(R-L)*255)));
- let t=255;if(kind!=='flat'){const h=new Uint32Array(256);for(let i=0;i<n;i++)h[g[i]]++;let sum=0;for(let i=0;i<256;i++)sum+=i*h[i];let sB=0,wB=0,best=0;t=128;// Otsu threshold
+ if(clean){// wipes thin scratches and dust: grow the white, then shrink it back, so only lines thicker than the brush survive
+  const r=Math.max(1,Math.round(clean)),t1=new Uint8Array(n),pass=(src,dst,horiz,useMax)=>{for(let a=0;a<(horiz?H:W);a++)for(let b=0;b<(horiz?W:H);b++){let m=useMax?0:255;
+   for(let d=-r;d<=r;d++){const q=b+d;if(q<0||q>=(horiz?W:H))continue;const val=src[horiz?a*W+q:q*W+a];if(useMax?val>m:val<m)m=val}dst[horiz?a*W+b:b*W+a]=m}};
+  pass(g,t1,true,true);pass(t1,g,false,true);pass(g,t1,true,false);pass(t1,g,false,false)}
+ let t=255;if(bw){const h=new Uint32Array(256);for(let i=0;i<n;i++)h[g[i]]++;let sum=0;for(let i=0;i<256;i++)sum+=i*h[i];let sB=0,wB=0,best=0;t=128;// Otsu threshold
   for(let i=0;i<256;i++){wB+=h[i];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=i*h[i];const mB=sB/wB,mF=(sum-sB)/wF,bt=wB*wF*(mB-mF)**2;if(bt>best){best=bt;t=i}}}
- for(let i=0;i<n;i++){const q=kind==='flat'?g[i]:(g[i]>t?255:0);p[i*4]=p[i*4+1]=p[i*4+2]=q}x.putImageData(im,0,0);return o}
+ for(let i=0;i<n;i++){const q=bw?(g[i]>t?255:0):g[i];p[i*4]=p[i*4+1]=p[i*4+2]=q}x.putImageData(im,0,0);return o}
 const fixCode=v=>v.replace(/[|]/g,'1').replace(/\s+/g,'').replace(/[.,;:]+$/,'').toUpperCase();
 // a number the reader split in two ("447 1-2208-03") is joined back; a following word with no digit ends it
 const joinCode=v=>{const t=v.trim().split(/\s+/);let o=t[0];for(let i=1;i<t.length&&i<3;i++){if(!/\d/.test(o)||!/\d/.test(t[i])||!/^[A-Z0-9\-\/.]+$/.test(t[i]))break;o+=t[i]}return fixCode(o)};
 const cleanName=v=>v.trim().replace(/\s+/g,' ').replace(/(\s+[^\sA-Zא-ת]{1,2}|\s+\S)+$/,'').trim();
 const MINCONF=75; // below this the value is not filled in, only offered as a suggestion
 function parsePlate(data){
- let lines=[];(data.blocks||[]).forEach(b=>(b.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>lines.push({t:l.text.replace(/[\u200e\u200f\u202a-\u202e]/g,'').trim(),w:(l.words||[]).map(w=>({t:w.text.toUpperCase().replace(/[^A-Z0-9]/g,''),raw:w.text.replace(/[\u200e\u200f\u202a-\u202e]/g,''),c:w.confidence}))}))));
+ let lines=[];(data.blocks||[]).forEach(b=>(b.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>lines.push({t:l.text.replace(/[\u200e\u200f\u202a-\u202e]/g,'').trim(),w:(l.words||[]).map(w=>({t:w.text.toUpperCase().replace(/[^A-Z0-9]/g,''),raw:w.text.replace(/[\u200e\u200f\u202a-\u202e]/g,''),c:w.confidence,b:w.bbox}))}))));
+ // where the PN / SN labels sit, so their line can be read again on its own
+ const anchors={};lines.forEach(l=>l.w.forEach(w=>{const r=w.raw.toUpperCase().replace(/[:.#]+$/,'');const k=/^(P\/?N|P\/NO)$/.test(r)||/^מק["״'׳]?ט$/.test(w.raw)?'part':/^([S5]\/?N|S\/NO)$/.test(r)||/^מסד$/.test(w.raw)?'serial':'';if(k&&w.b&&!anchors[k])anchors[k]=w.b}));
  if(!lines.length)lines=(data.text||'').replace(/[\u200e\u200f\u202a-\u202e]/g,'').split(/\n/).map(t=>({t:t.trim(),w:[]}));lines=lines.filter(l=>l.t);
  const res={};
  const grab=(key,re,clean=fixCode,next=true)=>{for(let n=0;n<lines.length;n++){const l=lines[n];const U=l.t.toUpperCase();let m=U.match(re),src=l;
    // label alone on its line, value on the line below
    if((!m||!m[m.length-1])&&next&&n+1<lines.length){const lab=re.source.split(')\\s*')[0]+')\\s*[:.#=\\-]?\\s*$';try{if(new RegExp(lab).test(U)){const m2=(' '+lines[n+1].t.toUpperCase()).match(/([A-Z0-9][A-Z0-9\-\/.]{1,})/);if(m2){m=[m2[0],m2[1]];src=lines[n+1]}}}catch(e){}}
-   if(!m||!m[m.length-1])continue;const v=clean(m[m.length-1]),vk=v.replace(/[^A-Z0-9]/g,'');if(!v||(key==='part'||key==='serial')&&(!/\d/.test(v)||/^(S|P)\/?N/.test(v)))continue;
+   if(!m||!m[m.length-1])continue;const v=clean(m[m.length-1]),vk=v.replace(/[^A-Z0-9]/g,'');if(!v||(key==='part'||key==='serial')&&(!/\d/.test(v)||/^(S|P)\/?N/.test(v)||vk.length<(key==='part'?4:3)))continue;
    const ws=src.w.filter(w=>w.t&&vk.includes(w.t)&&w.t.length>=Math.min(2,vk.length));const conf=ws.length?Math.min(...ws.map(w=>w.c)):60;
    res[key]={v,c:key==='rev'&&/^[0-9]$/.test(v)&&conf<90?Math.min(conf,MINCONF-1):conf};return}};// a lone digit revision is often a misread letter (8/B, 6/C)
  grab('part',/(?:P\s*\/\s*N|\bPN\b|P\/NO|PART\s*(?:NO|NUMBER|N[O0]\.?|#)|CAT(?:ALOG)?\s*NO|NSN|מק["״'׳]?ט)\s*[:.#=\-]?\s*([A-Z0-9][A-Z0-9\-\/.]{2,}(?:\s+[A-Z0-9\-\/.]+){0,2})/,joinCode);
@@ -509,26 +515,44 @@ function parsePlate(data){
   const k=lines.findIndex(l=>/(P\s*\/\s*N|\bPN\b|PART\s*N|מק["״'׳]?ט)/i.test(l.t));
   for(let x=k-1;x>=0&&x>=k-2;x--){const t=lines[x].t.replace(/[^A-Za-zא-ת0-9 \-\/]/g,'').trim();const letters=(t.match(/[A-Za-zא-ת]/g)||[]).length;
    if(t.length>=4&&t.length<=40&&letters/t.length>.75&&!/[:]/.test(lines[x].t)){const ws=lines[x].w.filter(w=>w.t);res.item={v:cleanName(t.toUpperCase()),c:ws.length?Math.min(...ws.map(w=>w.c)):60};break}}}
- const words=[];lines.forEach(l=>(l.w.length?l.w.map(w=>w.raw):l.t.split(/\s+/)).forEach(w=>{w=w.replace(/^[^A-Za-z0-9א-ת]+|[^A-Za-z0-9א-ת]+$/g,'');if(w.length>=1&&/[A-Za-z0-9א-ת]/.test(w))words.push(w)}));
- return {res,lines:lines.map(l=>l.t),words,score:Object.values(res).reduce((s,r)=>s+r.c,0)};
+ const words=[];lines.forEach(l=>(l.w.length?l.w.filter(w=>w.c>=45).map(w=>w.raw):l.t.split(/\s+/)).forEach(w=>{w=w.replace(/^[^A-Za-z0-9א-ת]+|[^A-Za-z0-9א-ת]+$/g,'');if(w.length>=1&&/[A-Za-z0-9א-ת]/.test(w))words.push(w)}));
+ const hs=[];lines.forEach(l=>l.w.forEach(w=>{if(w.b&&w.c>60&&w.t.length>=2)hs.push(w.b.y1-w.b.y0)}));hs.sort((a,b)=>a-b);
+ return {res,anchors,textH:hs[hs.length>>1]||0,lines:lines.map(l=>l.t),words,score:Object.values(res).reduce((s,r)=>s+r.c,0)};
 }
 function scanPlate(file,which){return new Promise(async done=>{
  const cv=await cropStep(file);if(!cv)return done(null);
  const d=$('dlg');d.onclose=null;d.returnValue='';d.innerHTML=`<p style="margin-top:0"><b>סורק את הפלטה…</b></p><p class="mut" id="scP">מכין זיהוי טקסט (בפעם הראשונה זה לוקח קצת יותר)</p><div style="height:8px;background:var(--line);border-radius:4px;overflow:hidden"><div id="scB" style="height:100%;width:5%;background:var(--pri2)"></div></div><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="scX">ביטול</button></div>`;
  let cancelled=false;$('scX').onclick=()=>{cancelled=true;d.close();done(null)};if(!d.open)d.showModal();
  const need=which==='new'?['serial','rev']:['part','serial','rev','item'];
- let pass=0;const PASSES=[['flat','6'],['inv','6'],['bw','6'],['flat','11']];
- const prog=m=>{if(m.status==='recognizing text'&&$('scB')){$('scB').style.width=(10+(pass+m.progress)*90/PASSES.length)+'%';$('scP').textContent=pass?I18N.tr('מנסה שוב בדרך אחרת…')+` (${pass+1}/${PASSES.length})`:I18N.tr('מזהה טקסט…')}};
- const best={},cand={},words=[],seen=new Set();let lines=[];
+ // a dark plate with light letters is flipped first, so the first try is already the right way round
+ const dark=(()=>{const t=document.createElement('canvas');t.width=t.height=64;const tx=t.getContext('2d');tx.drawImage(cv,0,0,64,64);const p=tx.getImageData(0,0,64,64).data,a=[];for(let i=0;i<p.length;i+=4)a.push(p[i]*.3+p[i+1]*.59+p[i+2]*.11);a.sort((x,y)=>x-y);return a[a.length>>1]<110})();
+ let pass=0,textH=0;const brush=f=>()=>textH?Math.max(1,textH*f):Math.max(1,Math.max(cv.width,cv.height)/700);
+ const PASSES=[{inv:dark,psm:'6'},{inv:dark,psm:'11'},{inv:dark,clean:brush(.07),psm:'6'},{inv:!dark,psm:'6'},{inv:dark,bw:1,clean:brush(.05),psm:'6'},{inv:dark,bw:1,clean:brush(.05),psm:'11'}];
+ const prog=m=>{if(m.status==='recognizing text'&&$('scB')){$('scB').style.width=(10+Math.min(1,(pass+m.progress)/PASSES.length)*90)+'%';$('scP').textContent=pass?I18N.tr('מנסה שוב בדרך אחרת…'):I18N.tr('מזהה טקסט…')}};
+ const best={},cand={},words=[],seen=new Set(),anchors={};let lines=[];
  // each attempt votes; a value two attempts read differently, both confidently, counts as unsure
  const pick=()=>{for(const [k,cs] of Object.entries(cand)){const tot={};cs.forEach(c=>tot[c.v]=(tot[c.v]||0)+c.c);const v=Object.keys(tot).sort((a,b)=>tot[b]-tot[a])[0];
-  const c=Math.max(...cs.filter(x=>x.v===v).map(x=>x.c)),rival=cs.some(x=>x.v!==v&&x.c>=MINCONF);best[k]={v,c:rival?Math.min(c,MINCONF-1):c}}};
+  const same=cs.filter(x=>x.v===v),c=Math.max(...same.map(x=>x.c)),rival=cs.some(x=>x.v!==v&&x.c>=MINCONF);
+  // a part or serial number counts as sure only when two attempts read it the same, or one reads it very clearly
+  const lone=(k==='part'||k==='serial')&&same.filter(x=>x.c>=MINCONF).length<2&&c<92;best[k]={v,c:rival||lone?Math.min(c,MINCONF-1):c}}};
+ const codes=need.filter(k=>k==='part'||k==='serial'),sure=()=>codes.every(k=>best[k]&&best[k].c>=MINCONF&&!/-$/.test(best[k].v));
  try{const w=await ocrWorker(prog);if(cancelled)return;
-  for(pass=0;pass<PASSES.length;pass++){const [kind,psm]=PASSES[pass];await w.setParameters({tessedit_pageseg_mode:psm});
-   const r=parsePlate((await w.recognize(variant(cv,kind))).data);if(cancelled)return;
+  for(pass=0;pass<PASSES.length;pass++){const {psm,...o}=PASSES[pass];if(typeof o.clean==='function')o.clean=o.clean();await w.setParameters({tessedit_pageseg_mode:psm});
+   const r=parsePlate((await w.recognize(variant(cv,o))).data);if(cancelled)return;
    for(const [k,v] of Object.entries(r.res))(cand[k]=cand[k]||[]).push(v);pick();
+   for(const [k,b] of Object.entries(r.anchors))if(!anchors[k])anchors[k]=b;if(!textH&&r.textH)textH=r.textH;
    if(!lines.length||r.lines.length>lines.length)lines=r.lines;r.words.forEach(x=>{if(!seen.has(x.toUpperCase())){seen.add(x.toUpperCase());words.push(x)}});
-   if(need.filter(k=>k!=='item'&&k!=='rev').every(k=>best[k]&&best[k].c>=MINCONF))break}
+   if(sure())break}
+  // hand-marked numbers: read just the strip to the right of the PN / SN label, letters and digits only
+  const todo=codes.filter(k=>anchors[k]&&!(best[k]&&best[k].c>=MINCONF&&!/-$/.test(best[k].v)));
+  if(todo.length){$('scP').textContent=I18N.tr('קורא את המספרים מקרוב…');await w.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/'});
+   for(const o of [{inv:dark},{inv:dark,clean:brush(.05)()}]){const img=variant(cv,o);
+    for(const k of todo){const b=anchors[k],h=b.y1-b.y0,left=Math.round(b.x1+h*.25),top=Math.max(0,Math.round(b.y0-h*.45)),height=Math.min(img.height-top,Math.round(h*1.9));if(left>=img.width-10||height<8)continue;
+     const dd=(await w.recognize(img,{rectangle:{left,top,width:img.width-left,height}})).data;if(cancelled)return;
+     const ws=[];(dd.blocks||[]).forEach(bl=>(bl.paragraphs||[]).forEach(p=>(p.lines||[]).forEach(l=>(l.words||[]).forEach(x=>ws.push(x)))));
+     const toks=ws.filter(x=>/[A-Z0-9]/.test(x.text));if(!toks.length)continue;const v=joinCode(toks.map(x=>x.text).join(' '));
+     if(v.replace(/[^A-Z0-9]/g,'').length>=(k==='part'?4:3)&&/\d/.test(v)){const used=toks.slice(0,v.length);(cand[k]=cand[k]||[]).push({v,c:Math.min(...toks.filter(x=>v.includes(x.text.replace(/[^A-Z0-9\-\/]/g,''))).map(x=>x.confidence).concat([100]))})}}}
+   await w.setParameters({tessedit_char_whitelist:''});pick()}
   await w.setParameters({tessedit_pageseg_mode:'3'})}
  catch(e){console.error(e);if(cancelled)return;d.innerHTML=`<p style="margin-top:0">הסריקה לא הצליחה. אם זו הפעם הראשונה, צריך קליטה כדי להכין את זיהוי הטקסט.</p><div class="row" style="justify-content:flex-end"><button class="btn" id="scX">סגירה</button></div>`;$('scX').onclick=()=>{d.close();done(null)};return}
  if(cancelled)return;
@@ -536,6 +560,7 @@ function scanPlate(file,which){return new Promise(async done=>{
  const F2=which==='new'?[['newSerial','מסד חלק חדש','serial'],['newRev','רוויזיה חלק חדש','rev']]:[['part','מק"ט','part'],['serial','מסד','serial'],['rev','רוויזיה','rev'],['item','שם הפריט','item']];
  d.innerHTML=`<form method="dialog"><p style="margin-top:0"><b>מה שזוהה</b><br><span class="mut">בדוק ותקן לפני המילוי. כדי להשלים שדה: לחץ עליו ואז על המילה הנכונה מהרשימה למטה.</span></p>
  ${F2.map(([k,l,s])=>`<label for="sc_${k}">${l}</label><input id="sc_${k}" class="scF" value="${esc(val(s))}" autocapitalize="characters" placeholder="לא נמצא">${sug(s)?`<div style="margin-top:4px"><button type="button" class="chip scS" data-for="sc_${k}" data-v="${esc(sug(s))}">אולי: <span dir="ltr">${esc(sug(s))}</span></button></div>`:''}`).join('')}
+ ${F2.some(([k,l,s])=>(s==='part'||s==='serial')&&!val(s))?`<p class="mut" style="margin:10px 0 0">מספר שנכתב ביד לא תמיד נקרא. אפשר לסרוק שוב ולסמן רק את השורה שלו. שדות שכבר מילאת לא יימחקו.</p>`:''}
  ${words.length?`<p class="mut" style="margin:12px 0 6px">מילים שזוהו בתמונה (לחיצה מכניסה לשדה המסומן):</p><div id="scW" style="display:flex;flex-wrap:wrap;gap:6px;max-height:170px;overflow:auto">${words.slice(0,80).map(w=>`<button type="button" class="chip" dir="auto" data-v="${esc(w)}">${esc(w)}</button>`).join('')}</div>`:`<p class="mut">לא זוהה טקסט. נסה לצלם מקרוב, ישר מול המדבקה ועם אור טוב.</p>`}
  <label style="display:flex;gap:10px;align-items:center;color:var(--ink);margin-top:10px"><input type="checkbox" id="scKeep" checked style="width:22px;min-height:22px"> לצרף את התמונה לתיעוד</label>
  <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" value="0">ביטול</button><button class="btn" value="1">מילוי</button></div></form>`;
